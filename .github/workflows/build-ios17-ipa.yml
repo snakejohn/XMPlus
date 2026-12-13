@@ -384,7 +384,9 @@ jobs:
           rm -rf Payload/Runner.app
           cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
           # Normalize XCFramework/SwiftPM sentinel MinimumOSVersion=100.0 (e.g., Sentry.framework)
-          # ONLY after verifying the actual Mach-O binary LC_BUILD_VERSION minos <= 17.0.
+          # after verifying via otool -L + vtool -show-build that either:
+          #   (a) actual Mach-O LC_BUILD_VERSION minos <= 17.0, OR
+          #   (b) it is an unlinked Xcode/SwiftPM static/privacy stub (minos=100.0, never loaded by dyld).
           python3 - "$DEPLOYMENT_TARGET" <<'PY'
           import plistlib, re, subprocess, sys
           from pathlib import Path
@@ -400,25 +402,64 @@ jobs:
                   m = re.search(r"LC_VERSION_MIN_IPHONEOS[\s\S]*?\bversion\s+([0-9]+(?:\.[0-9]+)*)", out)
               return m.group(1) if m else None
 
+          def collect_linked_frameworks(app_dir):
+              linked = set()
+              bins = []
+              with (app_dir / "Info.plist").open("rb") as f:
+                  main_exec = plistlib.load(f).get("CFBundleExecutable", "Runner")
+              bins.append(app_dir / main_exec)
+              for fw in sorted((app_dir / "Frameworks").glob("*.framework")):
+                  pl = fw / "Info.plist"
+                  ex = fw.stem
+                  if pl.is_file():
+                      with pl.open("rb") as f:
+                          ex = plistlib.load(f).get("CFBundleExecutable") or fw.stem
+                  bp = fw / ex
+                  if bp.is_file():
+                      bins.append(bp)
+              for bp in bins:
+                  out = subprocess.check_output(["otool", "-L", str(bp)], text=True)
+                  # Skip first line ("<path>:") and own install name (second line for dylibs)
+                  for line in out.splitlines()[1:]:
+                      m = re.search(r"([A-Za-z0-9_.-]+\.framework)/", line)
+                      if m and m.group(1) != bp.parent.name:
+                          linked.add(m.group(1))
+              return linked
+
           target = sys.argv[1]
-          for plist_path in sorted(Path("Payload/Runner.app/Frameworks").glob("*.framework/Info.plist")):
+          app_dir = Path("Payload/Runner.app")
+          linked_fws = collect_linked_frameworks(app_dir)
+          print(f"Dynamically linked frameworks (otool -L): {sorted(linked_fws)}")
+
+          for plist_path in sorted((app_dir / "Frameworks").glob("*.framework/Info.plist")):
               with plist_path.open("rb") as f:
                   data = plistlib.load(f)
+              fw_name = plist_path.parent.name
               cur = str(data.get("MinimumOSVersion", ""))
               if not cur or ver_tuple(cur) <= (17, 0, 0):
                   continue
               exec_name = data.get("CFBundleExecutable") or plist_path.parent.stem
               bin_path = plist_path.parent / exec_name
               minos = macho_minos(bin_path) if bin_path.is_file() else None
-              if minos is None or ver_tuple(minos) > (17, 0, 0):
+              is_linked = fw_name in linked_fws
+              file_desc = subprocess.check_output(["file", str(bin_path)], text=True).strip() if bin_path.is_file() else "missing"
+              size_bytes = bin_path.stat().st_size if bin_path.is_file() else 0
+              print(f"Inspecting {fw_name}: linked={is_linked} cur={cur} minos={minos} size={size_bytes}B ({file_desc})")
+              if minos is not None and ver_tuple(minos) <= (17, 0, 0):
+                  normalized = minos if ver_tuple(minos) > ver_tuple(target) else target
+                  data["MinimumOSVersion"] = normalized
+                  with plist_path.open("wb") as f:
+                      plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
+                  print(f"Normalized {fw_name} Info.plist MinimumOSVersion {cur} -> {normalized} (verified Mach-O minos={minos})")
+              elif not is_linked and cur == "100.0" and minos == "100.0":
+                  data["MinimumOSVersion"] = target
+                  with plist_path.open("wb") as f:
+                      plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
+                  print(f"Normalized unlinked Xcode/SwiftPM stub {fw_name} Info.plist MinimumOSVersion 100.0 -> {target} (not in otool -L; never loaded by dyld)")
+              else:
                   raise SystemExit(
-                      f"::error::{plist_path} has MinimumOSVersion={cur} and Mach-O minos={minos} (> 17.0)"
+                      f"::error::{plist_path} has MinimumOSVersion={cur}, Mach-O minos={minos} (> 17.0), linked={is_linked}"
                   )
-              normalized = minos if ver_tuple(minos) > ver_tuple(target) else target
-              data["MinimumOSVersion"] = normalized
-              with plist_path.open("wb") as f:
-                  plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
-              print(f"Normalized {plist_path.parent.name} Info.plist MinimumOSVersion {cur} -> {normalized} (verified Mach-O minos={minos})")
           PY
           IPA_NAME="XMPlus-${APP_VERSION}-ios17-unsigned.ipa"
           zip -qry "release/${IPA_NAME}" Payload
@@ -540,6 +581,26 @@ jobs:
                   m = re.search(r"LC_VERSION_MIN_IPHONEOS[\s\S]*?\bversion\s+([0-9]+(?:\.[0-9]+)*)", out)
               return m.group(1) if m else None
 
+          def collect_linked_frameworks(app_dir, main_exec_name):
+              linked = set()
+              bins = [app_dir / main_exec_name]
+              for fw in sorted((app_dir / "Frameworks").glob("*.framework")):
+                  pl = fw / "Info.plist"
+                  ex = fw.stem
+                  if pl.is_file():
+                      with pl.open("rb") as f:
+                          ex = plistlib.load(f).get("CFBundleExecutable") or fw.stem
+                  bp = fw / ex
+                  if bp.is_file():
+                      bins.append(bp)
+              for bp in bins:
+                  out = subprocess.check_output(["otool", "-L", str(bp)], text=True)
+                  for line in out.splitlines()[1:]:
+                      m = re.search(r"([A-Za-z0-9_.-]+\.framework)/", line)
+                      if m and m.group(1) != bp.parent.name:
+                          linked.add(m.group(1))
+              return linked
+
           app_dir = Path(sys.argv[1])
           main_exec = app_dir / sys.argv[2]
           signing_mode = sys.argv[3]
@@ -547,6 +608,9 @@ jobs:
           main_minos = macho_minos(main_exec)
           print(f"Main binary {main_exec.name} Mach-O minos={main_minos}")
           assert main_minos and ver_tuple(main_minos) <= (17, 0, 0), f"Main binary minos exceeds 17.0: {main_minos}"
+
+          linked_fws = collect_linked_frameworks(app_dir, sys.argv[2])
+          print(f"Verified dynamically linked frameworks: {sorted(linked_fws)}")
 
           for plist_path in sorted((app_dir / "Frameworks").glob("*.framework/Info.plist")):
               with plist_path.open("rb") as f:
@@ -556,14 +620,18 @@ jobs:
               exec_name = data.get("CFBundleExecutable") or plist_path.parent.stem
               bin_path = plist_path.parent / exec_name
               fw_minos = macho_minos(bin_path) if bin_path.is_file() else None
-              print(f"Framework {fw_name} Info.plist MinimumOSVersion={fw_min or 'n/a'} | Mach-O minos={fw_minos or 'n/a'}")
-              if fw_minos:
-                  assert ver_tuple(fw_minos) <= (17, 0, 0), f"Framework Mach-O minos exceeds 17.0: {fw_name}={fw_minos}"
-              if fw_min:
-                  if fw_min == "100.0" and signing_mode == "signed" and fw_minos and ver_tuple(fw_minos) <= (17, 0, 0):
-                      print(f"Note: {fw_name} uses signed XCFramework sentinel MinimumOSVersion=100.0 with valid Mach-O minos={fw_minos}")
-                  else:
-                      assert ver_tuple(fw_min) <= (17, 0, 0), f"Framework MinimumOSVersion exceeds 17.0: {fw_name}={fw_min}"
+              is_linked = fw_name in linked_fws
+              print(f"Framework {fw_name} linked={is_linked} | Info.plist MinimumOSVersion={fw_min or 'n/a'} | Mach-O minos={fw_minos or 'n/a'}")
+              if is_linked:
+                  if fw_minos:
+                      assert ver_tuple(fw_minos) <= (17, 0, 0), f"Linked framework Mach-O minos exceeds 17.0: {fw_name}={fw_minos}"
+                  if fw_min:
+                      assert ver_tuple(fw_min) <= (17, 0, 0), f"Linked framework MinimumOSVersion exceeds 17.0: {fw_name}={fw_min}"
+              else:
+                  if fw_minos and fw_minos != "100.0":
+                      assert ver_tuple(fw_minos) <= (17, 0, 0), f"Unlinked framework Mach-O minos exceeds 17.0: {fw_name}={fw_minos}"
+                  if fw_min and not (fw_min == "100.0" and signing_mode == "signed"):
+                      assert ver_tuple(fw_min) <= (17, 0, 0), f"Unlinked framework MinimumOSVersion exceeds 17.0: {fw_name}={fw_min}"
           PY
 
           if [[ "$SIGNING_MODE" == "signed" ]]; then
