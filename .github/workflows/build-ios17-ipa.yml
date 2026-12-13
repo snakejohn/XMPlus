@@ -66,7 +66,7 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: write
     steps:
@@ -140,11 +140,39 @@ jobs:
           print(f"XMPlus {app_version}+{build_number} | Flutter {flutter_version} | mode={resolved_mode} | audio_patches={audio_patches}")
           PY
 
-      - name: Verify Xcode & macOS toolchain
+      - name: Select & verify Xcode (>= 26.1) & macOS toolchain
         run: |
+          set -euo pipefail
           sw_vers
+          ls -d /Applications/Xcode*.app || true
+          SELECTED_XCODE=$(python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          def ver_tuple(v):
+              parts = [int(p) for p in v.split(".") if p.isdigit()]
+              return tuple((parts + [0, 0, 0])[:3])
+
+          candidates = []
+          for app in sorted(Path("/Applications").glob("Xcode*.app")):
+              plist = app / "Contents" / "Info.plist"
+              if not plist.is_file():
+                  continue
+              with plist.open("rb") as f:
+                  ver = str(plistlib.load(f).get("CFBundleShortVersionString", "0"))
+              candidates.append((ver_tuple(ver), ver, str(app)))
+
+          best = max(candidates, default=None)
+          if best and best[0] >= (26, 1, 0):
+              print(best[2])
+          PY
+          )
+          if [[ -n "$SELECTED_XCODE" ]]; then
+            sudo xcode-select -s "$SELECTED_XCODE/Contents/Developer"
+          fi
           xcodebuild -version
           xcode-select -p
+          xcodebuild -showsdks | grep iphoneos || true
           pod --version || true
 
       - name: Set up Flutter
@@ -495,9 +523,9 @@ jobs:
           {
             echo "### XMPlus iOS 17 IPA Build Summary"
             echo "- **Version**: \`${{ steps.meta.outputs.app_version }}+${{ steps.meta.outputs.build_number }}\`"
-            echo "- **Flutter**: \`${{ steps.meta.outputs.flutter_version }}\` on \`macos-15\`"
+            echo "- **Flutter**: \`${{ steps.meta.outputs.flutter_version }}\` on \`macos-26\`"
             echo "- **Signing Mode**: \`${{ steps.meta.outputs.signing_mode }}\`"
             echo "- **MinimumOSVersion**: \`${{ steps.meta.outputs.deployment_target }}\` (supports iOS 17.0–17.7.x+)"
-            echo "- **Install Notes (Unsigned)**: Sideload with **Sideloadly / AltStore / SideStore** (free Apple ID) or **Feather / ESign** (paid `.p12`); **TrollStore 2** supports iOS 17.0 only."
-            echo "- **Known Stock-iOS Sandbox Note**: Online streaming, background playback, Lock Screen controls, login, search, comments, and manuscript reading work natively. Offline FFmpeg transcoding / `df` disk-space probing cannot spawn external binaries on stock iOS 17."
+            echo "- **Install Notes (Unsigned)**: Sideload with **Sideloadly / AltStore / SideStore** (free Apple ID) or **Feather / ESign** (paid \`.p12\`); **TrollStore 2** supports iOS 17.0 only."
+            echo "- **Known Stock-iOS Sandbox Note**: Online streaming, background playback, Lock Screen controls, login, search, comments, and manuscript reading work natively. Offline FFmpeg transcoding / \`df\` disk-space probing cannot spawn external binaries on stock iOS 17."
           } >> "$GITHUB_STEP_SUMMARY"
