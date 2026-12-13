@@ -2,8 +2,10 @@
 set -euo pipefail
 
 BRANCH="main"
-TARGET_BRANCH="main"
+TARGET_BRANCH="ios"
+MAIN_BRANCH="main"
 UPSTREAM_URL="https://github.com/teikengstudio/XMPlus"
+ALIGN_MAIN=true
 PUSH=false
 DRY_RUN=false
 TRIGGER_IOS=false
@@ -22,6 +24,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --branch) BRANCH="$2"; shift 2 ;;
     --target) TARGET_BRANCH="$2"; shift 2 ;;
+    --no-align-main) ALIGN_MAIN=false; shift ;;
     --push) PUSH=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     --trigger-ios) TRIGGER_IOS=true; shift ;;
@@ -43,21 +46,39 @@ fi
 
 if ! git remote get-url upstream >/dev/null 2>&1; then
   git remote add upstream "$UPSTREAM_URL"
+  git remote set-url --push upstream DISABLED
 fi
 
-echo "Fetching origin/$TARGET_BRANCH and upstream/$BRANCH (excluding v* tags)..."
-git fetch --no-tags origin "$TARGET_BRANCH"
+echo "Fetching origin ($TARGET_BRANCH, $MAIN_BRANCH) and upstream/$BRANCH (excluding v* tags)..."
+git fetch --no-tags origin "$TARGET_BRANCH" 2>/dev/null || echo "Note: origin/$TARGET_BRANCH not found yet."
+git fetch --no-tags origin "$MAIN_BRANCH"
 git fetch --no-tags upstream "$BRANCH"
 
 BASE_REF="$TARGET_BRANCH"
-if [[ "$DRY_RUN" != "true" ]]; then
+if [[ "$DRY_RUN" == "true" ]]; then
+  if ! git rev-parse --verify --quiet "$TARGET_BRANCH" >/dev/null; then
+    if git rev-parse --verify --quiet "origin/$TARGET_BRANCH" >/dev/null; then
+      BASE_REF="origin/$TARGET_BRANCH"
+    else
+      BASE_REF="HEAD"
+    fi
+  fi
+else
   CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-  if [[ "$CURRENT_BRANCH" != "$TARGET_BRANCH" ]]; then
+  if ! git rev-parse --verify --quiet "$TARGET_BRANCH" >/dev/null; then
+    if git rev-parse --verify --quiet "origin/$TARGET_BRANCH" >/dev/null; then
+      git checkout -b "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
+    else
+      git checkout -b "$TARGET_BRANCH" "$MAIN_BRANCH"
+    fi
+  elif [[ "$CURRENT_BRANCH" != "$TARGET_BRANCH" ]]; then
     git checkout "$TARGET_BRANCH"
   fi
-  ORIGIN_BEHIND="$(git rev-list --count "HEAD..origin/$TARGET_BRANCH")"
-  if [[ "$ORIGIN_BEHIND" -gt 0 ]]; then
-    git merge --ff-only "origin/$TARGET_BRANCH"
+  if git rev-parse --verify --quiet "origin/$TARGET_BRANCH" >/dev/null; then
+    ORIGIN_BEHIND="$(git rev-list --count "HEAD..origin/$TARGET_BRANCH")"
+    if [[ "$ORIGIN_BEHIND" -gt 0 ]]; then
+      git merge --ff-only "origin/$TARGET_BRANCH"
+    fi
   fi
   BASE_REF="HEAD"
 fi
@@ -66,7 +87,7 @@ BEHIND="$(git rev-list --count "${BASE_REF}..upstream/$BRANCH")"
 AHEAD="$(git rev-list --count "upstream/$BRANCH..${BASE_REF}")"
 UPSTREAM_SHA="$(git rev-parse --short "upstream/$BRANCH")"
 
-echo "Status vs upstream/$BRANCH ($UPSTREAM_SHA): ahead=$AHEAD, behind=$BEHIND"
+echo "Status ($BASE_REF) vs upstream/$BRANCH ($UPSTREAM_SHA): ahead=$AHEAD, behind=$BEHIND"
 if [[ "$BEHIND" -eq 0 ]]; then
   echo "Already up to date with upstream/$BRANCH."
   exit 0
@@ -92,7 +113,7 @@ if [[ "$DRY_RUN" == "true" ]]; then
   fi
 fi
 
-git merge --no-ff --no-edit -m "chore(sync): merge upstream/$BRANCH ($UPSTREAM_SHA)" "upstream/$BRANCH"
+git merge --no-ff --no-edit -m "chore(sync): merge upstream/$BRANCH ($UPSTREAM_SHA) into $TARGET_BRANCH" "upstream/$BRANCH"
 
 for f in "${FORK_OWNED_PATHS[@]}"; do
   [[ -e "$f" ]] || { echo "Integrity check failed: missing $f" >&2; exit 1; }
@@ -100,10 +121,19 @@ done
 echo "Merge succeeded and all ${#FORK_OWNED_PATHS[@]} fork-owned files verified intact."
 
 if [[ "$PUSH" == "true" ]]; then
-  git push origin "$TARGET_BRANCH"
+  git push origin "${TARGET_BRANCH}:${TARGET_BRANCH}"
+  if [[ "$ALIGN_MAIN" == "true" && "$TARGET_BRANCH" != "$MAIN_BRANCH" ]]; then
+    TARGET_HEAD="$(git rev-parse HEAD)"
+    git checkout "$MAIN_BRANCH"
+    if ! git merge --ff-only "$TARGET_HEAD"; then
+      git merge --no-edit -m "chore(sync): align $MAIN_BRANCH with $TARGET_BRANCH ($UPSTREAM_SHA)" "$TARGET_HEAD"
+    fi
+    git push origin "${MAIN_BRANCH}:${MAIN_BRANCH}"
+    git checkout "$TARGET_BRANCH"
+  fi
   if [[ "$TRIGGER_IOS" == "true" && -f .github/workflows/build-ios17-ipa.yml ]]; then
     gh workflow run build-ios17-ipa.yml --ref "$TARGET_BRANCH"
   fi
 else
-  echo "Merged locally. Push with: git push origin $TARGET_BRANCH"
+  echo "Merged locally on $TARGET_BRANCH. Push with: git push origin ${TARGET_BRANCH}:${TARGET_BRANCH}"
 fi

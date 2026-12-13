@@ -3,8 +3,10 @@
 param(
     [ValidateSet('main', 'dev')]
     [string]$Branch = 'main',
-    [string]$TargetBranch = 'main',
+    [string]$TargetBranch = 'ios',
+    [string]$MainBranch = 'main',
     [string]$UpstreamUrl = 'https://github.com/teikengstudio/XMPlus',
+    [bool]$AlignMain = $true,
     [switch]$Push,
     [switch]$DryRun,
     [switch]$TriggerIosBuild
@@ -47,30 +49,58 @@ if ($status) {
     Write-Host "[DryRun] Note: working tree has uncommitted/untracked entries (read-only check will not modify working tree or index)." -ForegroundColor Yellow
 }
 
-# 2. Ensure upstream remote exists
+# 2. Ensure upstream remote exists (and never push to upstream)
 $remotes = & git remote
 if ($remotes -notcontains 'upstream') {
-    Write-Host "Adding upstream remote -> $UpstreamUrl"
+    Write-Host "Adding upstream remote -> $UpstreamUrl (push DISABLED)"
     Invoke-Git @('remote', 'add', 'upstream', $UpstreamUrl)
+    Invoke-Git @('remote', 'set-url', '--push', 'upstream', 'DISABLED')
 }
 
 # 3. Fetch latest refs without pushing or pulling upstream v* tags
-Write-Host "Fetching origin/$TargetBranch and upstream/$Branch (excluding v* tags)..."
-Invoke-Git @('fetch', '--no-tags', 'origin', $TargetBranch)
+Write-Host "Fetching origin ($TargetBranch, $MainBranch) and upstream/$Branch (excluding v* tags)..."
+& git fetch --no-tags origin $TargetBranch 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Note: origin/$TargetBranch not found yet; fetching origin/$MainBranch." -ForegroundColor Yellow
+}
+Invoke-Git @('fetch', '--no-tags', 'origin', $MainBranch)
 Invoke-Git @('fetch', '--no-tags', 'upstream', $Branch)
 
 $baseRef = $TargetBranch
-if (-not $DryRun) {
+if ($DryRun) {
+    & git rev-parse --verify --quiet $TargetBranch 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        & git rev-parse --verify --quiet "origin/$TargetBranch" 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $baseRef = "origin/$TargetBranch"
+        } else {
+            $baseRef = 'HEAD'
+        }
+    }
+} else {
     $currentBranch = (& git rev-parse --abbrev-ref HEAD).Trim()
-    if ($currentBranch -ne $TargetBranch) {
+    & git rev-parse --verify --quiet $TargetBranch 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        & git rev-parse --verify --quiet "origin/$TargetBranch" 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "Creating local $TargetBranch tracking origin/$TargetBranch"
+            Invoke-Git @('checkout', '-b', $TargetBranch, "origin/$TargetBranch")
+        } else {
+            Write-Host "Creating local $TargetBranch from $MainBranch"
+            Invoke-Git @('checkout', '-b', $TargetBranch, $MainBranch)
+        }
+    } elseif ($currentBranch -ne $TargetBranch) {
         Write-Host "Switching branch $currentBranch -> $TargetBranch"
         Invoke-Git @('checkout', $TargetBranch)
     }
 
-    $originBehind = [int](& git rev-list --count "HEAD..origin/$TargetBranch").Trim()
-    if ($originBehind -gt 0) {
-        Write-Host "Fast-forwarding local $TargetBranch with origin/$TargetBranch ($originBehind commits)..."
-        Invoke-Git @('merge', '--ff-only', "origin/$TargetBranch")
+    & git rev-parse --verify --quiet "origin/$TargetBranch" 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        $originBehind = [int](& git rev-list --count "HEAD..origin/$TargetBranch").Trim()
+        if ($originBehind -gt 0) {
+            Write-Host "Fast-forwarding local $TargetBranch with origin/$TargetBranch ($originBehind commits)..."
+            Invoke-Git @('merge', '--ff-only', "origin/$TargetBranch")
+        }
     }
     $baseRef = 'HEAD'
 }
@@ -80,7 +110,7 @@ $behind = [int](& git rev-list --count "$baseRef..upstream/$Branch").Trim()
 $ahead  = [int](& git rev-list --count "upstream/$Branch..$baseRef").Trim()
 $upstreamSha = (& git rev-parse --short "upstream/$Branch").Trim()
 
-Write-Host "Status vs upstream/$Branch ($upstreamSha): ahead=$ahead, behind=$behind"
+Write-Host "Status ($baseRef) vs upstream/$Branch ($upstreamSha): ahead=$ahead, behind=$behind"
 if ($behind -eq 0) {
     Write-Host "Already up to date with upstream/$Branch." -ForegroundColor Green
     exit 0
@@ -110,7 +140,7 @@ if ($DryRun) {
 
 # 5. Perform non-destructive merge
 Write-Host "`nMerging upstream/$Branch ($upstreamSha) into $TargetBranch..." -ForegroundColor Cyan
-& git merge --no-ff --no-edit -m "chore(sync): merge upstream/$Branch ($upstreamSha)" "upstream/$Branch"
+& git merge --no-ff --no-edit -m "chore(sync): merge upstream/$Branch ($upstreamSha) into $TargetBranch" "upstream/$Branch"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "`nMerge conflicts detected in:" -ForegroundColor Red
     & git diff --name-only --diff-filter=U
@@ -126,11 +156,24 @@ foreach ($f in $ForkOwnedPaths) {
 }
 Write-Host "Merge succeeded and all $($ForkOwnedPaths.Count) fork-owned files verified intact." -ForegroundColor Green
 
-# 7. Optional push & CI dispatch (never pushes upstream v* tags)
+# 7. Optional push (ios + aligned main) & CI dispatch (never pushes upstream v* tags)
 if ($Push) {
     Write-Host "Pushing $TargetBranch to origin (without v* tags)..." -ForegroundColor Cyan
-    Invoke-Git @('push', 'origin', $TargetBranch)
+    Invoke-Git @('push', 'origin', "${TargetBranch}:${TargetBranch}")
     Write-Host "Pushed origin/$TargetBranch successfully." -ForegroundColor Green
+
+    if ($AlignMain -and $TargetBranch -ne $MainBranch) {
+        Write-Host "Aligning $MainBranch with $TargetBranch (no duplicate iOS build)..." -ForegroundColor Cyan
+        $targetHead = (& git rev-parse HEAD).Trim()
+        Invoke-Git @('checkout', $MainBranch)
+        & git merge --ff-only $targetHead
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-Git @('merge', '--no-edit', '-m', "chore(sync): align $MainBranch with $TargetBranch ($upstreamSha)", $targetHead)
+        }
+        Invoke-Git @('push', 'origin', "${MainBranch}:${MainBranch}")
+        Invoke-Git @('checkout', $TargetBranch)
+        Write-Host "Aligned and pushed origin/$MainBranch successfully." -ForegroundColor Green
+    }
 
     if ($TriggerIosBuild -and (Test-Path -LiteralPath '.github/workflows/build-ios17-ipa.yml')) {
         Write-Host "Dispatching build-ios17-ipa.yml on $TargetBranch..." -ForegroundColor Cyan
@@ -140,5 +183,5 @@ if ($Push) {
         }
     }
 } else {
-    Write-Host "Local merge complete. Review with 'git show --stat HEAD' and run 'git push origin $TargetBranch' when ready." -ForegroundColor Yellow
+    Write-Host "Local merge complete on $TargetBranch. Review with 'git show --stat HEAD' and run 'git push origin ${TargetBranch}:${TargetBranch}' when ready." -ForegroundColor Yellow
 }

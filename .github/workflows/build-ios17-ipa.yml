@@ -32,6 +32,10 @@ on:
         description: 'Apply CI-time iOS background audio & Lock Screen control patches'
         type: boolean
         default: true
+      apply_ios_update_patch:
+        description: 'Apply CI-time in-app iOS IPA update check patch (points to this fork Releases)'
+        type: boolean
+        default: true
       strip_desktop_plugins:
         description: 'Desktop tray_manager handling (auto retries stripped if cnativeapi fails iOS AOT)'
         type: choice
@@ -41,11 +45,11 @@ on:
           - always
         default: auto
       publish_release:
-        description: 'Publish/update a GitHub Release with the built IPA'
+        description: 'Publish/update a GitHub Release with the built IPA (always enabled on ios branch)'
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [ios]
     paths:
       - 'pubspec.yaml'
       - 'pubspec.lock'
@@ -83,6 +87,7 @@ jobs:
           INPUT_DEPLOYMENT_TARGET: ${{ inputs.ios_deployment_target || '15.0' }}
           INPUT_EXPORT_METHOD: ${{ inputs.export_method || 'ad-hoc' }}
           INPUT_AUDIO_PATCHES: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_ios_audio_patches }}
+          INPUT_UPDATE_PATCH: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_ios_update_patch }}
           INPUT_STRIP_DESKTOP: ${{ inputs.strip_desktop_plugins || 'auto' }}
           HAS_P12: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' }}
           HAS_P12_PASS: ${{ secrets.IOS_CERTIFICATE_PASSWORD != '' }}
@@ -126,6 +131,7 @@ jobs:
               resolved_mode = "signed" if has_all_signing else "unsigned"
 
           audio_patches = "true" if os.environ["INPUT_AUDIO_PATCHES"].lower() == "true" else "false"
+          update_patch = "true" if os.environ["INPUT_UPDATE_PATCH"].lower() == "true" else "false"
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"app_version={app_version}\n")
@@ -136,8 +142,9 @@ jobs:
               out.write(f"deployment_target={os.environ['INPUT_DEPLOYMENT_TARGET']}\n")
               out.write(f"export_method={os.environ['INPUT_EXPORT_METHOD']}\n")
               out.write(f"audio_patches={audio_patches}\n")
+              out.write(f"update_patch={update_patch}\n")
               out.write(f"strip_desktop={os.environ['INPUT_STRIP_DESKTOP']}\n")
-          print(f"XMPlus {app_version}+{build_number} | Flutter {flutter_version} | mode={resolved_mode} | audio_patches={audio_patches}")
+          print(f"XMPlus {app_version}+{build_number} | Flutter {flutter_version} | mode={resolved_mode} | audio_patches={audio_patches} | update_patch={update_patch}")
           PY
 
       - name: Select & verify Xcode (>= 26.1) & macOS toolchain
@@ -284,14 +291,18 @@ jobs:
       - name: Apply ephemeral CI-time iOS runtime patches
         env:
           AUDIO_PATCHES: ${{ steps.meta.outputs.audio_patches }}
+          UPDATE_PATCH: ${{ steps.meta.outputs.update_patch }}
           STRIP_DESKTOP: ${{ steps.meta.outputs.strip_desktop }}
+          GITHUB_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if [[ "$AUDIO_PATCHES" == "true" && "$STRIP_DESKTOP" == "always" ]]; then
-            python3 fork/ios/patch_ios_runtime.py --ios-audio --strip-desktop-plugins
-          elif [[ "$AUDIO_PATCHES" == "true" ]]; then
+          if [[ "$AUDIO_PATCHES" == "true" ]]; then
             python3 fork/ios/patch_ios_runtime.py --ios-audio
-          elif [[ "$STRIP_DESKTOP" == "always" ]]; then
+          fi
+          if [[ "$UPDATE_PATCH" == "true" ]]; then
+            python3 fork/ios/patch_ios_runtime.py --ios-update --github-repo "$GITHUB_REPO"
+          fi
+          if [[ "$STRIP_DESKTOP" == "always" ]]; then
             python3 fork/ios/patch_ios_runtime.py --strip-desktop-plugins
           fi
 
@@ -648,21 +659,34 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release (optional)
-        if: inputs.publish_release == true
+      - name: Publish GitHub Release (automatic on ios branch or manual publish_release)
+        if: github.ref_name == 'ios' || inputs.publish_release == true
         env:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
           SIGNING_MODE: ${{ steps.meta.outputs.signing_mode }}
+          DEPLOYMENT_TARGET: ${{ steps.meta.outputs.deployment_target }}
+          UPDATE_PATCH: ${{ steps.meta.outputs.update_patch }}
         run: |
           set -euo pipefail
-          TAG="ios17-v${APP_VERSION}"
+          TAG="ios-v${APP_VERSION}"
           TITLE="XMPlus v${APP_VERSION} (iOS 17 IPA)"
-          NOTES="Automated iOS 17 IPA build from \`${GITHUB_SHA:0:7}\` (${SIGNING_MODE}). Install via Sideloadly / AltStore / SideStore / Feather / ESign (iOS 17.0–17.7.x) or TrollStore 2 (iOS 17.0 only)."
+          NOTES=$(cat <<EOF
+          ## XMPlus v${APP_VERSION}+${BUILD_NUMBER} — iOS 17 IPA (${SIGNING_MODE})
+
+          - **Branch / Commit**: \`${GITHUB_REF_NAME}\` @ \`${GITHUB_SHA:0:7}\`
+          - **Minimum iOS Version**: \`${DEPLOYMENT_TARGET}\` (supports iOS 17.0–17.7.x, iOS 18, iOS 26)
+          - **In-App IPA Update Check**: \`${UPDATE_PATCH}\` (checks \`https://github.com/${GITHUB_REPOSITORY}/releases/latest\`)
+          - **Install (Unsigned)**: Sideload via **Sideloadly / AltStore / SideStore** (free Apple ID) or **Feather / ESign** (paid \`.p12\`); **TrollStore 2** supports iOS 17.0 only.
+          - **SHA-256**: See attached \`SHA256SUMS\`.
+          EOF
+          )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" release/* --title "$TITLE" --notes "$NOTES" --target "${GITHUB_REF_NAME}"
+            gh release create "$TAG" release/* --title "$TITLE" --notes "$NOTES" --target "${GITHUB_REF_NAME}" --latest
           fi
 
       - name: Clean up signing material
@@ -678,10 +702,15 @@ jobs:
         run: |
           {
             echo "### XMPlus iOS 17 IPA Build Summary"
+            echo "- **Branch**: \`${{ github.ref_name }}\`"
             echo "- **Version**: \`${{ steps.meta.outputs.app_version }}+${{ steps.meta.outputs.build_number }}\`"
             echo "- **Flutter**: \`${{ steps.meta.outputs.flutter_version }}\` on \`macos-26\`"
             echo "- **Signing Mode**: \`${{ steps.meta.outputs.signing_mode }}\`"
+            echo "- **In-App iOS Update Check**: \`${{ steps.meta.outputs.update_patch }}\` (\`${{ github.repository }}\`)"
             echo "- **MinimumOSVersion**: \`${{ steps.meta.outputs.deployment_target }}\` (supports iOS 17.0–17.7.x+)"
+            if [[ "${{ github.ref_name }}" == "ios" || "${{ inputs.publish_release }}" == "true" ]]; then
+              echo "- **GitHub Release**: \`ios-v${{ steps.meta.outputs.app_version }}\` (marked latest)"
+            fi
             echo "- **Install Notes (Unsigned)**: Sideload with **Sideloadly / AltStore / SideStore** (free Apple ID) or **Feather / ESign** (paid \`.p12\`); **TrollStore 2** supports iOS 17.0 only."
-            echo "- **Known Stock-iOS Sandbox Note**: Online streaming, background playback, Lock Screen controls, login, search, comments, and manuscript reading work natively. Offline FFmpeg transcoding / \`df\` disk-space probing cannot spawn external binaries on stock iOS 17."
+            echo "- **Known Stock-iOS Sandbox Note**: Online streaming, background playback, Lock Screen controls, login, search, comments, manuscript reading, and in-app IPA update detection work natively. Offline FFmpeg transcoding / \`df\` disk-space probing cannot spawn external binaries on stock iOS 17."
           } >> "$GITHUB_STEP_SUMMARY"
