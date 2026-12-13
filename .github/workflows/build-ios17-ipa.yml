@@ -325,6 +325,26 @@ jobs:
           if [[ -f ios/Podfile ]]; then
             (cd ios && pod install)
           fi
+          # Normalize known CocoaPods XCFramework sentinel MinimumOSVersion=100.0 (e.g., Sentry.xcframework)
+          # BEFORE Xcode embeds & codesigns frameworks (benefits both signed and unsigned builds).
+          python3 - "$DEPLOYMENT_TARGET" <<'PY'
+          import plistlib, sys
+          from pathlib import Path
+          target = sys.argv[1]
+          pods_dir = Path("ios/Pods")
+          if pods_dir.is_dir():
+              for plist_path in pods_dir.rglob("*.framework/Info.plist"):
+                  try:
+                      with plist_path.open("rb") as f:
+                          data = plistlib.load(f)
+                  except Exception:
+                      continue
+                  if str(data.get("MinimumOSVersion", "")) == "100.0":
+                      data["MinimumOSVersion"] = target
+                      with plist_path.open("wb") as f:
+                          plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
+                      print(f"Normalized pre-build sentinel MinimumOSVersion=100.0 -> {target} in {plist_path}")
+          PY
           flutter build ios --config-only --release --no-codesign --no-pub
 
       - name: Build iOS 17 release (unsigned mode)
@@ -363,6 +383,43 @@ jobs:
           mkdir -p release Payload
           rm -rf Payload/Runner.app
           cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          # Normalize XCFramework/SwiftPM sentinel MinimumOSVersion=100.0 (e.g., Sentry.framework)
+          # ONLY after verifying the actual Mach-O binary LC_BUILD_VERSION minos <= 17.0.
+          python3 - "$DEPLOYMENT_TARGET" <<'PY'
+          import plistlib, re, subprocess, sys
+          from pathlib import Path
+
+          def ver_tuple(v):
+              parts = [int(x) for x in str(v).split(".") if x.isdigit()]
+              return tuple((parts + [0, 0, 0])[:3])
+
+          def macho_minos(bin_path):
+              out = subprocess.check_output(["vtool", "-show-build", str(bin_path)], text=True)
+              m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
+              if not m:
+                  m = re.search(r"LC_VERSION_MIN_IPHONEOS[\s\S]*?\bversion\s+([0-9]+(?:\.[0-9]+)*)", out)
+              return m.group(1) if m else None
+
+          target = sys.argv[1]
+          for plist_path in sorted(Path("Payload/Runner.app/Frameworks").glob("*.framework/Info.plist")):
+              with plist_path.open("rb") as f:
+                  data = plistlib.load(f)
+              cur = str(data.get("MinimumOSVersion", ""))
+              if not cur or ver_tuple(cur) <= (17, 0, 0):
+                  continue
+              exec_name = data.get("CFBundleExecutable") or plist_path.parent.stem
+              bin_path = plist_path.parent / exec_name
+              minos = macho_minos(bin_path) if bin_path.is_file() else None
+              if minos is None or ver_tuple(minos) > (17, 0, 0):
+                  raise SystemExit(
+                      f"::error::{plist_path} has MinimumOSVersion={cur} and Mach-O minos={minos} (> 17.0)"
+                  )
+              normalized = minos if ver_tuple(minos) > ver_tuple(target) else target
+              data["MinimumOSVersion"] = normalized
+              with plist_path.open("wb") as f:
+                  plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
+              print(f"Normalized {plist_path.parent.name} Info.plist MinimumOSVersion {cur} -> {normalized} (verified Mach-O minos={minos})")
+          PY
           IPA_NAME="XMPlus-${APP_VERSION}-ios17-unsigned.ipa"
           zip -qry "release/${IPA_NAME}" Payload
           echo "IPA_PATH=release/${IPA_NAME}" >> "$GITHUB_ENV"
@@ -467,16 +524,47 @@ jobs:
           test -d "$APP_DIR/Frameworks/App.framework"
           test -d "$APP_DIR/Frameworks/Flutter.framework"
 
-          # Verify every embedded framework MinimumOSVersion <= 17.0 (F-5)
-          for fw_plist in "$APP_DIR"/Frameworks/*.framework/Info.plist; do
-            if [[ -f "$fw_plist" ]]; then
-              fw_min=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$fw_plist" 2>/dev/null || true)
-              if [[ -n "$fw_min" ]]; then
-                echo "Framework $(basename "$(dirname "$fw_plist")") MinimumOSVersion=$fw_min"
-                python3 -c "v = '$fw_min'; assert (tuple(int(x) for x in v.split('.')) + (0, 0))[:3] <= (17, 0, 0), f'Framework MinimumOSVersion exceeds 17.0: $fw_plist={v}'"
-              fi
-            fi
-          done
+          # Verify main binary & every embedded framework (Info.plist MinimumOSVersion + Mach-O minos <= 17.0)
+          python3 - "$APP_DIR" "$EXEC_NAME" "$SIGNING_MODE" <<'PY'
+          import plistlib, re, subprocess, sys
+          from pathlib import Path
+
+          def ver_tuple(v):
+              parts = [int(x) for x in str(v).split(".") if x.isdigit()]
+              return tuple((parts + [0, 0, 0])[:3])
+
+          def macho_minos(bin_path):
+              out = subprocess.check_output(["vtool", "-show-build", str(bin_path)], text=True)
+              m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
+              if not m:
+                  m = re.search(r"LC_VERSION_MIN_IPHONEOS[\s\S]*?\bversion\s+([0-9]+(?:\.[0-9]+)*)", out)
+              return m.group(1) if m else None
+
+          app_dir = Path(sys.argv[1])
+          main_exec = app_dir / sys.argv[2]
+          signing_mode = sys.argv[3]
+
+          main_minos = macho_minos(main_exec)
+          print(f"Main binary {main_exec.name} Mach-O minos={main_minos}")
+          assert main_minos and ver_tuple(main_minos) <= (17, 0, 0), f"Main binary minos exceeds 17.0: {main_minos}"
+
+          for plist_path in sorted((app_dir / "Frameworks").glob("*.framework/Info.plist")):
+              with plist_path.open("rb") as f:
+                  data = plistlib.load(f)
+              fw_name = plist_path.parent.name
+              fw_min = str(data.get("MinimumOSVersion", ""))
+              exec_name = data.get("CFBundleExecutable") or plist_path.parent.stem
+              bin_path = plist_path.parent / exec_name
+              fw_minos = macho_minos(bin_path) if bin_path.is_file() else None
+              print(f"Framework {fw_name} Info.plist MinimumOSVersion={fw_min or 'n/a'} | Mach-O minos={fw_minos or 'n/a'}")
+              if fw_minos:
+                  assert ver_tuple(fw_minos) <= (17, 0, 0), f"Framework Mach-O minos exceeds 17.0: {fw_name}={fw_minos}"
+              if fw_min:
+                  if fw_min == "100.0" and signing_mode == "signed" and fw_minos and ver_tuple(fw_minos) <= (17, 0, 0):
+                      print(f"Note: {fw_name} uses signed XCFramework sentinel MinimumOSVersion=100.0 with valid Mach-O minos={fw_minos}")
+                  else:
+                      assert ver_tuple(fw_min) <= (17, 0, 0), f"Framework MinimumOSVersion exceeds 17.0: {fw_name}={fw_min}"
+          PY
 
           if [[ "$SIGNING_MODE" == "signed" ]]; then
             codesign --verify --deep --strict --verbose=2 "$APP_DIR"
