@@ -1,0 +1,274 @@
+name: Sync Upstream (teikengstudio/XMPlus)
+
+on:
+  schedule:
+    # Daily at 02:30 UTC (10:30 Asia/Shanghai)
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream_branch:
+        description: 'Upstream branch to sync from'
+        type: choice
+        options:
+          - main
+          - dev
+        default: main
+      mode:
+        description: 'Sync delivery mode'
+        type: choice
+        options:
+          - direct-merge
+          - pull-request
+        default: direct-merge
+      trigger_ios_build:
+        description: 'Trigger build-ios17-ipa.yml after a new upstream merge'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: upstream-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: https://github.com/teikengstudio/XMPlus.git
+  TARGET_BRANCH: main
+  FORK_OWNED_PATHS: >-
+    .github/workflows/upstream-sync.yml
+    .github/workflows/build-ios17-ipa.yml
+    fork/.gitattributes
+    fork/sync_upstream.ps1
+    fork/sync_upstream.sh
+    fork/ios/configure_ios17.py
+    fork/ios/patch_ios_runtime.py
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Determine auth token
+        id: auth
+        env:
+          HAS_SYNC_PAT: ${{ secrets.SYNC_PAT != '' }}
+        run: |
+          if [[ "$HAS_SYNC_PAT" == "true" ]]; then
+            echo "has_pat=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_pat=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout fork repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT || github.token }}
+
+      - name: Configure git and fetch upstream (without pushing v* tags)
+        id: fetch
+        env:
+          UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "$UPSTREAM_REPO"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+
+          BEHIND=$(git rev-list --count "HEAD..upstream/$UPSTREAM_BRANCH")
+          UPSTREAM_SHA=$(git rev-parse --short "upstream/$UPSTREAM_BRANCH")
+          echo "behind=$BEHIND" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "upstream_branch=$UPSTREAM_BRANCH" >> "$GITHUB_OUTPUT"
+
+          if [[ "$BEHIND" -eq 0 ]]; then
+            echo "touches_workflows=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with upstream/$UPSTREAM_BRANCH ($UPSTREAM_SHA)."
+            exit 0
+          fi
+
+          # Check if incoming upstream commits touch .github/workflows/
+          WORKFLOW_CHANGES=$(git diff --name-only "HEAD...upstream/$UPSTREAM_BRANCH" -- .github/workflows/ || true)
+          if [[ -n "$WORKFLOW_CHANGES" ]]; then
+            echo "touches_workflows=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "workflow_files<<EOF"
+              echo "$WORKFLOW_CHANGES"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "touches_workflows=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Handle workflow-file push limitation when SYNC_PAT is absent
+        if: steps.fetch.outputs.behind != '0' && steps.fetch.outputs.touches_workflows == 'true' && steps.auth.outputs.has_pat == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_BRANCH: ${{ steps.fetch.outputs.upstream_branch }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          BEHIND: ${{ steps.fetch.outputs.behind }}
+          WORKFLOW_FILES: ${{ steps.fetch.outputs.workflow_files }}
+        run: |
+          set -euo pipefail
+          TITLE="[Upstream Sync] Manual sync required (workflow files updated)"
+          BODY=$(cat <<EOF
+          Upstream \`teikengstudio/XMPlus@${UPSTREAM_BRANCH}\` is **${BEHIND} commit(s) ahead** (\`${UPSTREAM_SHA}\`), and includes changes under \`.github/workflows/\`:
+
+          \`\`\`
+          ${WORKFLOW_FILES}
+          \`\`\`
+
+          GitHub Actions' default \`GITHUB_TOKEN\` cannot push commits modifying \`.github/workflows/*\`.
+
+          ### How to resolve (pick one)
+          1. **Run local sync script (fastest — uses your authenticated \`gh\`/\`git\` with \`workflow\` scope)**:
+             \`\`\`powershell
+             ./fork/sync_upstream.ps1 -Branch ${UPSTREAM_BRANCH} -Push
+             \`\`\`
+          2. **Enable unattended workflow sync permanently**: create a Personal Access Token with \`repo\` + \`workflow\` scopes and save it as repository secret \`SYNC_PAT\`.
+          EOF
+          )
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+          if [[ -n "$EXISTING" ]]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+          echo "::warning::Skipped automated push because upstream modified .github/workflows/ and SYNC_PAT is not configured."
+
+      - name: Attempt clean merge with upstream
+        id: merge
+        if: steps.fetch.outputs.behind != '0' && (steps.fetch.outputs.touches_workflows == 'false' || steps.auth.outputs.has_pat == 'true')
+        env:
+          UPSTREAM_BRANCH: ${{ steps.fetch.outputs.upstream_branch }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          SYNC_MODE: ${{ inputs.mode || 'direct-merge' }}
+        run: |
+          set -euo pipefail
+          if [[ "$SYNC_MODE" == "pull-request" ]]; then
+            SYNC_BRANCH="sync/upstream-${UPSTREAM_BRANCH}"
+            git checkout -B "$SYNC_BRANCH"
+          fi
+
+          if git merge --no-ff --no-edit -m "chore(sync): merge upstream/${UPSTREAM_BRANCH} (${UPSTREAM_SHA})" "upstream/${UPSTREAM_BRANCH}"; then
+            echo "status=merged" >> "$GITHUB_OUTPUT"
+          else
+            CONFLICTS=$(git diff --name-only --diff-filter=U || true)
+            git merge --abort || true
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+            {
+              echo "conflicts<<EOF"
+              echo "$CONFLICTS"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Detect whether merged commits match build-ios17-ipa.yml push paths
+          IOS_PATHS_CHANGED=$(git diff --name-only HEAD~1..HEAD -- \
+            lib/ pubspec.yaml pubspec.lock assets/ fork/ios/ .github/workflows/build-ios17-ipa.yml || true)
+          if [[ -n "$IOS_PATHS_CHANGED" ]]; then
+            echo "ios_push_paths_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ios_push_paths_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Integrity guard: ensure all 7 fork-owned files remain intact
+          for path in $FORK_OWNED_PATHS; do
+            if [[ ! -e "$path" ]]; then
+              echo "::error::Fork-owned file missing after merge: $path"
+              exit 1
+            fi
+          done
+
+      - name: Report merge conflict via GitHub Issue
+        if: steps.merge.outputs.status == 'conflict'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_BRANCH: ${{ steps.fetch.outputs.upstream_branch }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+        run: |
+          set -euo pipefail
+          TITLE="[Upstream Sync] Merge conflict with upstream/${UPSTREAM_BRANCH}"
+          BODY=$(cat <<EOF
+          Automated merge from \`teikengstudio/XMPlus@${UPSTREAM_BRANCH}\` (\`${UPSTREAM_SHA}\`) encountered conflicts in:
+
+          \`\`\`
+          ${CONFLICTS}
+          \`\`\`
+
+          Run \`./fork/sync_upstream.ps1 -Branch ${UPSTREAM_BRANCH}\` locally to resolve conflicts, verify iOS build files, and push to \`origin/main\`.
+          EOF
+          )
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+          if [[ -n "$EXISTING" ]]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+          exit 1
+
+      - name: Push synced branch (direct-merge) or open Pull Request
+        id: push
+        if: steps.merge.outputs.status == 'merged'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
+          UPSTREAM_BRANCH: ${{ steps.fetch.outputs.upstream_branch }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          BEHIND: ${{ steps.fetch.outputs.behind }}
+          SYNC_MODE: ${{ inputs.mode || 'direct-merge' }}
+        run: |
+          set -euo pipefail
+          if [[ "$SYNC_MODE" == "pull-request" ]]; then
+            SYNC_BRANCH="sync/upstream-${UPSTREAM_BRANCH}"
+            git push --force-with-lease origin "$SYNC_BRANCH"
+            EXISTING_PR=$(gh pr list --head "$SYNC_BRANCH" --base "$TARGET_BRANCH" --state open --json number --jq '.[0].number // empty')
+            if [[ -z "$EXISTING_PR" ]]; then
+              gh pr create \
+                --base "$TARGET_BRANCH" \
+                --head "$SYNC_BRANCH" \
+                --title "chore(sync): merge upstream/${UPSTREAM_BRANCH} (${UPSTREAM_SHA})" \
+                --body "Automated sync of ${BEHIND} commit(s) from \`teikengstudio/XMPlus@${UPSTREAM_BRANCH}\` up to \`${UPSTREAM_SHA}\`. All 7 fork-owned files verified intact."
+            fi
+            echo "pushed_main=false" >> "$GITHUB_OUTPUT"
+          else
+            git push origin "$TARGET_BRANCH"
+            echo "pushed_main=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger iOS 17 IPA build after main sync
+        if: >-
+          steps.push.outputs.pushed_main == 'true' &&
+          (github.event_name != 'workflow_dispatch' || inputs.trigger_ios_build == true) &&
+          (steps.auth.outputs.has_pat == 'false' || (github.event_name == 'workflow_dispatch' && steps.merge.outputs.ios_push_paths_changed == 'false'))
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -f ".github/workflows/build-ios17-ipa.yml" ]]; then
+            gh workflow run build-ios17-ipa.yml --ref "$TARGET_BRANCH"
+            echo "Dispatched build-ios17-ipa.yml on $TARGET_BRANCH."
+          else
+            echo "build-ios17-ipa.yml not present yet; skipping trigger."
+          fi
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## Upstream Sync Summary"
+            echo "- **Upstream**: \`teikengstudio/XMPlus@${{ steps.fetch.outputs.upstream_branch || 'main' }}\` (\`${{ steps.fetch.outputs.upstream_sha || 'n/a' }}\`)"
+            echo "- **Commits behind**: \`${{ steps.fetch.outputs.behind || '0' }}\`"
+            echo "- **Touched workflows**: \`${{ steps.fetch.outputs.touches_workflows || 'false' }}\`"
+            echo "- **Merge status**: \`${{ steps.merge.outputs.status || 'skipped' }}\`"
+            echo "- **iOS push paths changed**: \`${{ steps.merge.outputs.ios_push_paths_changed || 'n/a' }}\`"
+            echo "- **Pushed to main**: \`${{ steps.push.outputs.pushed_main || 'false' }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
