@@ -237,15 +237,21 @@ jobs:
           CODE_SIGN_IDENTITY: ${{ steps.signing.outputs.code_sign_identity }}
         run: |
           set -euo pipefail
-          EXTRA_ARGS=()
           if [[ "$SIGNING_MODE" == "signed" ]]; then
-            EXTRA_ARGS+=(--signed --team-id "$TEAM_ID" --profile-name "$PROFILE_NAME" --code-sign-identity "$CODE_SIGN_IDENTITY")
+            python3 fork/ios/configure_ios17.py \
+              --phase pre-pod \
+              --deployment-target "$DEPLOYMENT_TARGET" \
+              --bundle-id "$BUNDLE_ID" \
+              --signed \
+              --team-id "$TEAM_ID" \
+              --profile-name "$PROFILE_NAME" \
+              --code-sign-identity "$CODE_SIGN_IDENTITY"
+          else
+            python3 fork/ios/configure_ios17.py \
+              --phase pre-pod \
+              --deployment-target "$DEPLOYMENT_TARGET" \
+              --bundle-id "$BUNDLE_ID"
           fi
-          python3 fork/ios/configure_ios17.py \
-            --phase pre-pod \
-            --deployment-target "$DEPLOYMENT_TARGET" \
-            --bundle-id "$BUNDLE_ID" \
-            "${EXTRA_ARGS[@]}"
 
       - name: Apply ephemeral CI-time iOS runtime patches
         env:
@@ -253,15 +259,12 @@ jobs:
           STRIP_DESKTOP: ${{ steps.meta.outputs.strip_desktop }}
         run: |
           set -euo pipefail
-          ARGS=()
-          if [[ "$AUDIO_PATCHES" == "true" ]]; then
-            ARGS+=(--ios-audio)
-          fi
-          if [[ "$STRIP_DESKTOP" == "always" ]]; then
-            ARGS+=(--strip-desktop-plugins)
-          fi
-          if [[ ${#ARGS[@]} -gt 0 ]]; then
-            python3 fork/ios/patch_ios_runtime.py "${ARGS[@]}"
+          if [[ "$AUDIO_PATCHES" == "true" && "$STRIP_DESKTOP" == "always" ]]; then
+            python3 fork/ios/patch_ios_runtime.py --ios-audio --strip-desktop-plugins
+          elif [[ "$AUDIO_PATCHES" == "true" ]]; then
+            python3 fork/ios/patch_ios_runtime.py --ios-audio
+          elif [[ "$STRIP_DESKTOP" == "always" ]]; then
+            python3 fork/ios/patch_ios_runtime.py --strip-desktop-plugins
           fi
 
       - name: Resolve Dart & iOS native dependencies
@@ -279,15 +282,17 @@ jobs:
           # Step 1 (F-2): Tolerate initial --config-only because Flutter generates ios/Podfile
           # with a lower commented default platform before running pod install.
           flutter build ios --config-only --release --no-codesign --no-pub || true
-          EXTRA_ARGS=()
-          if [[ "$SIGNING_MODE" == "signed" ]]; then
-            EXTRA_ARGS+=(--signed)
-          fi
           # Step 2 (F-2): Patch ios/Podfile to platform :ios, '<deployment_target>' and post_install guard.
-          python3 fork/ios/configure_ios17.py \
-            --phase post-pod \
-            --deployment-target "$DEPLOYMENT_TARGET" \
-            "${EXTRA_ARGS[@]}"
+          if [[ "$SIGNING_MODE" == "signed" ]]; then
+            python3 fork/ios/configure_ios17.py \
+              --phase post-pod \
+              --deployment-target "$DEPLOYMENT_TARGET" \
+              --signed
+          else
+            python3 fork/ios/configure_ios17.py \
+              --phase post-pod \
+              --deployment-target "$DEPLOYMENT_TARGET"
+          fi
           # Step 3 (F-2): Strict pod install + strict --config-only verification.
           if [[ -f ios/Podfile ]]; then
             (cd ios && pod install)
@@ -469,7 +474,7 @@ jobs:
           set -euo pipefail
           TAG="ios17-v${APP_VERSION}"
           TITLE="XMPlus v${APP_VERSION} (iOS 17 IPA)"
-          NOTES="Automated iOS 17 IPA build from \`${GITHUB_SHA::7}\` (${SIGNING_MODE}). Install via Sideloadly / AltStore / SideStore / Feather / ESign (iOS 17.0–17.7.x) or TrollStore 2 (iOS 17.0 only)."
+          NOTES="Automated iOS 17 IPA build from \`${GITHUB_SHA:0:7}\` (${SIGNING_MODE}). Install via Sideloadly / AltStore / SideStore / Feather / ESign (iOS 17.0–17.7.x) or TrollStore 2 (iOS 17.0 only)."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
           else
