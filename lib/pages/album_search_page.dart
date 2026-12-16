@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../common/widgets/app_header.dart';
 import '../common/widgets/app_scrollbar.dart';
@@ -421,7 +422,7 @@ class _AlbumSearchPageState extends State<AlbumSearchPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: Colors.grey),
+        AppIcon(icon, size: 13, color: Colors.grey),
         const SizedBox(width: 3),
         Text(value, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
@@ -460,7 +461,7 @@ class _AlbumSearchPageState extends State<AlbumSearchPage> {
                       size: 42,
                     ),
                   ),
-                  const Icon(
+                  const AppIcon(
                     Icons.play_arrow_rounded,
                     size: 23,
                     color: Colors.white,
@@ -549,6 +550,7 @@ class _AlbumSearchPageState extends State<AlbumSearchPage> {
                           )
                         else
                           PopupMenuButton<String>(
+                            icon: const AppIcon(Icons.more_vert),
                             tooltip: '声音操作',
                             enabled: _workingTrack == null,
                             onSelected: (action) {
@@ -677,7 +679,7 @@ class _AlbumSearchPageState extends State<AlbumSearchPage> {
                 : IconButton(
                     tooltip: '清除搜索',
                     onPressed: _query.clear,
-                    icon: const Icon(Icons.close, size: 18),
+                    icon: const AppIcon(Icons.close, size: 18),
                   ),
           ),
           onSubmitted: (_) {

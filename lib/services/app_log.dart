@@ -93,6 +93,7 @@ class AppLog {
   int get lostRecords => _lostRecords;
   int get lostBytes => _lostBytes;
   bool get hasPendingErrors => _pendingError;
+  bool get isLocalOnly => Zone.current[_localOnlyKey] == true;
   Stream<void> get status => _status.stream;
   Stream<void> get pendingErrors => _errors.stream;
 
@@ -119,11 +120,7 @@ class AppLog {
   }
 
   void requestUploadPrompt() {
-    if (Zone.current[_localOnlyKey] == true ||
-        _closed ||
-        _promptClaimed ||
-        _pendingError)
-      return;
+    if (isLocalOnly || _closed || _promptClaimed || _pendingError) return;
     _pendingError = true;
     if (!_errors.isClosed) _errors.add(null);
   }
@@ -153,7 +150,7 @@ class AppLog {
       },
       zoneValues: {
         _errorScopeKey: scope,
-        _localOnlyKey: localOnly || Zone.current[_localOnlyKey] == true,
+        _localOnlyKey: localOnly || isLocalOnly,
       },
     );
   }
@@ -409,7 +406,7 @@ class AppLog {
     String? requestId,
   }) {
     if (_inside || _closed) return;
-    localOnly = localOnly || Zone.current[_localOnlyKey] == true;
+    localOnly = localOnly || isLocalOnly;
     if (promptUser) requestUploadPrompt();
     if (networkError) level = AppLogLevel.error;
     if (!networkError && level.index < _level.index) return;

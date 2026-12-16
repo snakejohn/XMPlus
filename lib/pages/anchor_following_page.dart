@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../api/xmly_anchor.dart';
 import '../common/widgets/app_header.dart';
@@ -373,7 +374,7 @@ class _AnchorFollowingPageState extends State<AnchorFollowingPage> {
           IconButton(
             tooltip: '刷新',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: const AppIcon(Icons.refresh),
           ),
         ],
       ),
@@ -417,7 +418,7 @@ class _AnchorFollowingPageState extends State<AnchorFollowingPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      trailing: const AppIcon(Icons.chevron_right, size: 20),
                       onTap: () {
                         AppLog.instance.trace(
                           "lib/pages/anchor_following_page.dart::_AnchorFollowingPageState.build.closure#1.closure#1",

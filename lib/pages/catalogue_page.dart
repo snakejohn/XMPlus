@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../api/xmly_catalogue.dart';
 import '../api/xmly_client.dart';
@@ -738,14 +739,14 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                     );
                     unawaited(_search());
                   },
-                  icon: const Icon(Icons.search_rounded, size: 22),
+                  icon: const AppIcon(Icons.search_rounded, size: 22),
                 ),
                 suffixIcon: _query.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: '清空',
                         onPressed: _clear,
-                        icon: const Icon(Icons.close_rounded, size: 20),
+                        icon: const AppIcon(Icons.close_rounded, size: 20),
                       ),
               ),
               onChanged: (_) {
@@ -833,7 +834,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [Text('更多'), Icon(Icons.chevron_right, size: 18)],
+                  children: [Text('更多'), AppIcon(Icons.chevron_right, size: 18)],
                 ),
               ),
           ],
@@ -897,7 +898,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              const AppIcon(
                                 Icons.play_arrow_rounded,
                                 size: 14,
                                 color: Colors.white,
@@ -982,7 +983,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           if (!narrow)
             IconButton(
               tooltip: '播放此集',
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const AppIcon(Icons.play_arrow_rounded),
               onPressed: () {
                 AppLog.instance.trace(
                   "lib/pages/catalogue_page.dart::_DiscoveryPageState._trackTile.closure#2",
@@ -992,6 +993,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
             ),
           if (track.albumId.isNotEmpty || widget.onDownload != null)
             PopupMenuButton<String>(
+              icon: const AppIcon(Icons.more_vert),
               tooltip: '更多',
               onSelected: (action) {
                 AppLog.instance.trace(
@@ -1048,7 +1050,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           if (anchor.isVerified)
             Padding(
               padding: const EdgeInsets.only(left: 6),
-              child: Icon(
+              child: AppIcon(
                 Icons.verified_rounded,
                 color: colors.primary,
                 size: 16,
@@ -1059,7 +1061,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
       subtitle: subtitle.isEmpty
           ? null
           : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+      trailing: const AppIcon(Icons.chevron_right_rounded, size: 20),
       onTap: () {
         AppLog.instance.trace(
           "lib/pages/catalogue_page.dart::_DiscoveryPageState._anchorTile.closure#1",
@@ -2083,7 +2085,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
                         );
                         return Navigator.pop(context);
                       },
-                      icon: const Icon(Icons.close),
+                      icon: const AppIcon(Icons.close),
                     ),
                   ],
                 ),
@@ -2960,6 +2962,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
     AppLog.instance.trace(
       "lib/pages/catalogue_page.dart::_AlbumPageViewState._orderControl",
     );
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
@@ -2977,14 +2980,14 @@ class _AlbumPageViewState extends State<AlbumPageView> {
                         );
                         _setOrder(!_ascending);
                       },
-                icon: const Icon(Icons.sort_rounded, size: 20),
+                icon: const AppIcon(Icons.sort_rounded, size: 20),
                 label: Text(
                   _ascending ? '从旧到新' : '从新到旧',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 style: TextButton.styleFrom(
-                  foregroundColor: Colors.grey,
+                  foregroundColor: colors.onSurfaceVariant,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
               ),
@@ -2993,20 +2996,20 @@ class _AlbumPageViewState extends State<AlbumPageView> {
           IconButton(
             tooltip: '搜索本专辑',
             onPressed: _album == null ? null : _openSearch,
-            icon: const Icon(Icons.search, color: Colors.grey),
+            icon: const AppIcon(Icons.search),
           ),
           IconButton(
             tooltip: '批量下载',
             onPressed: _album == null ? null : _openBulkDownload,
-            icon: const Icon(Icons.download_outlined, color: Colors.grey),
+            icon: const AppIcon(Icons.download_outlined),
           ),
           Expanded(
             child: TextButton(
               onPressed: _busy ? null : _chooseRange,
               style: TextButton.styleFrom(
                 foregroundColor: _rangeStart == null
-                    ? Colors.grey
-                    : const Color(0xffff414a),
+                    ? colors.onSurfaceVariant
+                    : colors.primary,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 alignment: Alignment.centerRight,
               ),
@@ -3198,7 +3201,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
         );
         return IconButton(
           tooltip: '声音操作',
-          icon: const Icon(Icons.more_vert),
+          icon: const AppIcon(Icons.more_vert),
           onPressed: _busy || _favoriteBusy
               ? null
               : () {
@@ -4139,7 +4142,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
       data: baseTheme,
       child: PopupMenuButton<String>(
         tooltip: '更多操作',
-        icon: Icon(
+        icon: AppIcon(
           Icons.more_horiz,
           color: dark ? Colors.white : baseTheme.colorScheme.onSurface,
         ),
@@ -4391,7 +4394,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
                           );
                           Navigator.of(context).maybePop();
                         },
-                        icon: const Icon(Icons.keyboard_arrow_down),
+                        icon: const AppIcon(Icons.keyboard_arrow_down),
                       )
                     : null,
                 title: Text(
@@ -4628,11 +4631,11 @@ class CoverImage extends StatelessWidget {
                           stack ?? StackTrace.current,
                           recoverable: true,
                         );
-                        return const Icon(Icons.album_outlined);
+                        return const AppIcon(Icons.album_outlined);
                       },
                     )
                   : uri == null
-                  ? const Icon(Icons.album_outlined)
+                  ? const AppIcon(Icons.album_outlined)
                   : Image(
                       image: LoggedNetworkImage(uri.toString()),
                       fit: BoxFit.cover,
@@ -4642,13 +4645,13 @@ class CoverImage extends StatelessWidget {
                         );
                         return frame != null || synchronous
                             ? child
-                            : const Icon(Icons.album_outlined);
+                            : const AppIcon(Icons.album_outlined);
                       },
                       errorBuilder: (_, _, _) {
                         AppLog.instance.trace(
                           "lib/pages/catalogue_page.dart::CoverImage.build.closure#3",
                         );
-                        return const Icon(Icons.album_outlined);
+                        return const AppIcon(Icons.album_outlined);
                       },
                     ),
             ),
@@ -4665,7 +4668,7 @@ class CoverImage extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: Theme.of(context).colorScheme.surface,
                 ),
-                child: Icon(
+                child: AppIcon(
                   Icons.check_circle,
                   size: 20,
                   color: Theme.of(context).colorScheme.primary,

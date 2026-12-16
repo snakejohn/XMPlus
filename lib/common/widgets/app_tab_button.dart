@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import "../../services/app_log.dart";
+import 'app_icon.dart';
 
 /// A quiet tab with a fixed label footprint and a short selection indicator.
 class AppTabButton extends StatelessWidget {
@@ -92,7 +93,7 @@ class AppTabButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 18),
+                    AppIcon(icon, size: 18),
                     const SizedBox(width: 8),
                   ],
                   Flexible(

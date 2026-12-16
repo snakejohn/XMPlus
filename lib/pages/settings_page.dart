@@ -10,9 +10,12 @@ import 'package:path/path.dart' as p;
 
 import '../common/theme.dart';
 import '../common/widgets/adaptive_text.dart';
+import '../common/widgets/app_brand_mark.dart';
 import '../common/widgets/app_header.dart';
+import '../common/widgets/app_icon.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
+import '../services/error_reporting.dart';
 import '../storage/app_storage.dart';
 import '../services/update_service.dart';
 import 'account_page.dart';
@@ -22,6 +25,7 @@ import 'developer_settings_page.dart';
 import 'media_settings_page.dart';
 import 'playback_settings_page.dart';
 import 'theme_color_editor.dart';
+import 'player_interface_settings.dart';
 import 'window_close_preferences.dart';
 
 enum _SettingsSection {
@@ -177,7 +181,7 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         for (final item in _items)
           ListTile(
-            leading: Icon(item.icon),
+            leading: AppIcon(item.icon),
             title: Text(
               item.title,
               maxLines: 1,
@@ -185,7 +189,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             selected: wide && item.section == _section,
             selectedTileColor: theme.colorScheme.onInverseSurface,
-            trailing: !wide ? const Icon(Icons.chevron_right) : null,
+            trailing: !wide ? const AppIcon(Icons.chevron_right) : null,
             onTap: () {
               AppLog.instance.trace(
                 "lib/pages/settings_page.dart::_SettingsPageState._list.closure#1",
@@ -512,7 +516,10 @@ class _AppearanceSettingsState extends State<_AppearanceSettings> {
                         ChoiceChip(
                           key: const ValueKey('customThemeColor'),
                           showCheckmark: false,
-                          avatar: const Icon(Icons.colorize_outlined, size: 18),
+                          avatar: const AppIcon(
+                            Icons.colorize_outlined,
+                            size: 18,
+                          ),
                           label: const Text('自定义'),
                           selected:
                               _editingColor ||
@@ -602,6 +609,22 @@ class _AppearanceSettingsState extends State<_AppearanceSettings> {
                   const SizedBox(height: 8),
                   const Text('在系统字号基础上调整，仍保留系统无障碍文字缩放。'),
                 ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _SettingsCard(
+              title: '播放器',
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('快捷操作'),
+                subtitle: const Text('选择外显的 0–4 项操作，更多始终保留'),
+                trailing: const AppIcon(Icons.chevron_right),
+                onTap: () {
+                  AppLog.instance.trace(
+                    'lib/pages/settings_page.dart::_AppearanceSettingsState.build.closure#1.closure#10',
+                  );
+                  showPlayerInterfaceSettings(context, runtime);
+                },
               ),
             ),
             if (Platform.isWindows) ...[
@@ -698,11 +721,7 @@ class _AboutSettings extends StatelessWidget {
           children: [
             Row(
               children: [
-                Image.asset(
-                  'assets/branding/xmplus.png',
-                  width: 64,
-                  height: 64,
-                ),
+                const AppBrandMark(size: 64),
                 const SizedBox(width: 12),
                 Expanded(
                   child: AdaptiveText(
@@ -728,10 +747,10 @@ class _AboutSettings extends StatelessWidget {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.cloud_download_outlined),
+                    leading: const AppIcon(Icons.cloud_download_outlined),
                     title: const Text('更新源'),
                     subtitle: updates.source == UpdateSource.automatic
-                        ? const Text('优先 GitHub，连接超时切换莘应用')
+                        ? const Text('优先从官网检查更新，失败后尝试 GitHub')
                         : null,
                     trailing: DropdownButton<UpdateSource>(
                       value: updates.source,
@@ -760,26 +779,28 @@ class _AboutSettings extends StatelessWidget {
                             },
                     ),
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.system_update_outlined),
-                    title: Text(updates.checking ? '正在检查更新…' : '检查更新'),
-                    subtitle: Text(updates.message ?? '手动检查不受忽略版本限制'),
-                    trailing: updates.checking
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.chevron_right),
-                    onTap: updates.checking
-                        ? null
-                        : () {
-                            AppLog.instance.trace(
-                              "lib/pages/settings_page.dart::_AboutSettings.build.closure#1.closure#2",
-                            );
-                            updates.check(context, manual: true);
-                          },
+                  LocalOnlyInteraction(
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const AppIcon(Icons.system_update_outlined),
+                      title: Text(updates.checking ? '正在检查更新…' : '检查更新'),
+                      subtitle: Text(updates.message ?? '手动检查不受忽略版本限制'),
+                      trailing: updates.checking
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const AppIcon(Icons.chevron_right),
+                      onTap: updates.checking
+                          ? null
+                          : () {
+                              AppLog.instance.trace(
+                                "lib/pages/settings_page.dart::_AboutSettings.build.closure#1.closure#2",
+                              );
+                              updates.check(context, manual: true);
+                            },
+                    ),
                   ),
                   if (updates.ignoredVersion != null)
                     Column(
@@ -813,7 +834,7 @@ class _AboutSettings extends StatelessWidget {
                     ),
                     trailing: IconButton(
                       tooltip: '打开官方发布页',
-                      icon: const Icon(Icons.open_in_new),
+                      icon: const AppIcon(Icons.open_in_new),
                       onPressed: () {
                         AppLog.instance.trace(
                           "lib/pages/settings_page.dart::_AboutSettings.build.closure#1.closure#3",
@@ -835,14 +856,14 @@ class _AboutSettings extends StatelessWidget {
                 children: [
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.send_outlined),
+                    leading: const AppIcon(Icons.send_outlined),
                     title: const Text('Telegram'),
                     subtitle: const SelectableText(
                       'https://t.me/+csbfHjIyqkoyNDA1',
                     ),
                     trailing: IconButton(
                       tooltip: '打开 Telegram',
-                      icon: const Icon(Icons.open_in_new),
+                      icon: const AppIcon(Icons.open_in_new),
                       onPressed: () {
                         AppLog.instance.trace(
                           "lib/pages/settings_page.dart::_AboutSettings.build.closure#1.closure#4",
@@ -854,14 +875,14 @@ class _AboutSettings extends StatelessWidget {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.code),
+                    leading: const AppIcon(Icons.code),
                     title: const Text('GitHub'),
                     subtitle: const SelectableText(
                       'https://github.com/teikengstudio/xmplus',
                     ),
                     trailing: IconButton(
                       tooltip: '打开 GitHub',
-                      icon: const Icon(Icons.open_in_new),
+                      icon: const AppIcon(Icons.open_in_new),
                       onPressed: () {
                         AppLog.instance.trace(
                           "lib/pages/settings_page.dart::_AboutSettings.build.closure#1.closure#5",
@@ -899,7 +920,7 @@ class _AboutSettings extends StatelessWidget {
               ),
             ),
             TextButton.icon(
-              icon: const Icon(Icons.description_outlined),
+              icon: const AppIcon(Icons.description_outlined),
               label: const Text('查看许可'),
               onPressed: () {
                 AppLog.instance.trace(
@@ -913,7 +934,7 @@ class _AboutSettings extends StatelessWidget {
               },
             ),
             TextButton.icon(
-              icon: const Icon(Icons.folder_open),
+              icon: const AppIcon(Icons.folder_open),
               label: const Text('许可与来源'),
               onPressed: () {
                 AppLog.instance.trace(

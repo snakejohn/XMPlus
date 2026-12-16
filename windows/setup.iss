@@ -1,6 +1,9 @@
 #ifndef AppVersion
   #error AppVersion must be supplied by tool/build_windows.ps1
 #endif
+#ifndef AppFileVersion
+  #error AppFileVersion must be supplied by tool/build_windows.ps1
+#endif
 #ifndef RuntimeDirectory
   #error RuntimeDirectory must be the verified dist runtime directory
 #endif
@@ -12,6 +15,9 @@
 AppId={{684378F5-16A1-4C9A-BA9F-71D6709188B0}
 AppName=XMPlus
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppFileVersion}
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
 AppPublisher=XMPlus contributors
 AppPublisherURL=https://github.com/teikengstudio/XMPlus
 AppSupportURL=https://github.com/teikengstudio/XMPlus/issues

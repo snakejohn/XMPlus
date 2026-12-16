@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../api/xmly_comments.dart';
 import '../common/widgets/app_header.dart';
@@ -302,7 +303,7 @@ class _AlbumReviewsPageState extends State<AlbumReviewsPage> {
                           );
                           unawaited(_load(result?.page ?? 1));
                         },
-                  icon: const Icon(Icons.refresh),
+                  icon: const AppIcon(Icons.refresh),
                 ),
               ],
             ),
@@ -443,7 +444,7 @@ class _AlbumReviewsPageState extends State<AlbumReviewsPage> {
                                 style: TextButton.styleFrom(
                                   minimumSize: const Size(48, 48),
                                 ),
-                                icon: const Icon(Icons.expand_more, size: 18),
+                                icon: const AppIcon(Icons.expand_more, size: 18),
                                 label: Text(
                                   review.replyCount > 0
                                       ? '共${review.replyCount}条回复'
@@ -1054,7 +1055,7 @@ class _ReviewContentState extends State<_ReviewContent> {
                     child: SizedBox.square(
                       dimension: avatarSize,
                       child: widget.avatarUrl == null
-                          ? Icon(
+                          ? AppIcon(
                               Icons.account_circle_outlined,
                               size: avatarSize,
                               color: muted,
@@ -1069,7 +1070,7 @@ class _ReviewContentState extends State<_ReviewContent> {
                                 AppLog.instance.trace(
                                   "lib/pages/album_reviews_page.dart::_ReviewContentState.build.closure#1",
                                 );
-                                return Icon(
+                                return AppIcon(
                                   Icons.account_circle_outlined,
                                   size: avatarSize,
                                   color: muted,
@@ -1208,7 +1209,7 @@ class _ReviewContentState extends State<_ReviewContent> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              AppIcon(
                                 Icons.thumb_up_outlined,
                                 size: 18,
                                 color: muted,
@@ -1227,7 +1228,7 @@ class _ReviewContentState extends State<_ReviewContent> {
                     IconButton(
                       tooltip: '复制全文',
                       onPressed: _copy,
-                      icon: Icon(Icons.copy_outlined, size: 16, color: muted),
+                      icon: AppIcon(Icons.copy_outlined, size: 16, color: muted),
                     ),
                   ],
                 ),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../api/xmly_experience.dart';
+import '../common/widgets/app_expansion_chevron.dart';
 import '../common/widgets/app_header.dart';
 import '../common/widgets/local_panel.dart';
 import '../models/xmly_models.dart';
@@ -274,7 +276,7 @@ Future<void> showQuickPlaybackSettings(
                             fullSettings = false;
                           });
                         },
-                  icon: const Icon(Icons.unfold_less_rounded),
+                  icon: const AppIcon(Icons.unfold_less_rounded),
                   label: const Text('收起高级设置'),
                 ),
             ],
@@ -689,7 +691,11 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
             padding: const EdgeInsets.only(bottom: 20),
             child: Card(
               margin: EdgeInsets.zero,
-              child: ExpansionTile(title: Text(title), children: children),
+              child: ExpansionTile(
+                title: Text(title),
+                trailing: const AppExpansionChevron(),
+                children: children,
+              ),
             ),
           )
         : _sectionBody(title, children);
@@ -878,7 +884,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
             children: [
               IconButton(
                 tooltip: '$title减少 1 秒',
-                icon: const Icon(Icons.remove_rounded),
+                icon: const AppIcon(Icons.remove_rounded),
                 onPressed: _busy || value <= min
                     ? null
                     : () {
@@ -917,7 +923,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
                                 max,
                               );
                             },
-                      icon: const Icon(Icons.check_rounded),
+                      icon: const AppIcon(Icons.check_rounded),
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -945,7 +951,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
               ),
               IconButton(
                 tooltip: '$title增加 1 秒',
-                icon: const Icon(Icons.add_rounded),
+                icon: const AppIcon(Icons.add_rounded),
                 onPressed: _busy || value >= max
                     ? null
                     : () {
@@ -1351,7 +1357,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(48, 48),
                             ),
-                            icon: const Icon(Icons.auto_fix_high_outlined),
+                            icon: const AppIcon(Icons.auto_fix_high_outlined),
                             label: const Text('获取建议'),
                           ),
                         ),
@@ -1456,7 +1462,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
                       ListTile(
                         title: const Text('完整播放设置'),
                         subtitle: const Text('快进间隔、边听边下及其他偏好'),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: const AppIcon(Icons.chevron_right),
                         onTap: _busy ? null : widget.onOpenFullSettings,
                       )
                     else if (widget.albumId == null) ...[
@@ -1485,7 +1491,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
                           subtitle: _historyResult == null
                               ? null
                               : Text(_historyResult!),
-                          trailing: const Icon(Icons.sync),
+                          trailing: const AppIcon(Icons.sync),
                           onTap: _busy ? null : _retryHistory,
                         ),
                       ]),
@@ -1522,7 +1528,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
                         ),
                         ListTile(
                           title: const Text('定时关闭偏好'),
-                          trailing: const Icon(Icons.timer_outlined),
+                          trailing: const AppIcon(Icons.timer_outlined),
                           onTap: _busy
                               ? null
                               : () {
@@ -1541,7 +1547,7 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage> {
                       ListTile(
                         title: const Text('全局播放设置'),
                         subtitle: const Text('历史同步、下载与定时偏好'),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: const AppIcon(Icons.chevron_right),
                         onTap: _busy
                             ? null
                             : widget.onOpenGlobalSettings ??

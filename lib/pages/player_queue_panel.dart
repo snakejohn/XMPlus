@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../models/xmly_models.dart';
@@ -301,7 +302,7 @@ class _PlayerQueuePanelState extends State<PlayerQueuePanel> {
                                   onPressed: player.current == null
                                       ? null
                                       : _showCurrent,
-                                  icon: const Icon(
+                                  icon: const AppIcon(
                                     Icons.my_location_rounded,
                                     size: 20,
                                   ),
@@ -370,7 +371,7 @@ class _PlayerQueuePanelState extends State<PlayerQueuePanel> {
                                               player.queueSource != 'album')
                                       ? null
                                       : _reverse,
-                                  icon: const Icon(
+                                  icon: const AppIcon(
                                     Icons.swap_vert_rounded,
                                     size: 20,
                                   ),
@@ -471,7 +472,7 @@ class _PlayerQueuePanelState extends State<PlayerQueuePanel> {
                                       child: SizedBox(
                                         width: 48,
                                         height: 48,
-                                        child: Icon(
+                                        child: AppIcon(
                                           index == player.cursor
                                               ? Icons.graphic_eq
                                               : Icons.drag_handle,
@@ -513,7 +514,7 @@ class _PlayerQueuePanelState extends State<PlayerQueuePanel> {
                                     children: [
                                       IconButton(
                                         tooltip: '下一集播放',
-                                        icon: const Icon(Icons.playlist_play),
+                                        icon: const AppIcon(Icons.playlist_play),
                                         onPressed:
                                             _busy || index == player.cursor
                                             ? null
@@ -531,7 +532,7 @@ class _PlayerQueuePanelState extends State<PlayerQueuePanel> {
                                       ),
                                       IconButton(
                                         tooltip: '移出队列',
-                                        icon: const Icon(Icons.close),
+                                        icon: const AppIcon(Icons.close),
                                         onPressed: _busy
                                             ? null
                                             : () {

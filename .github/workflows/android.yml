@@ -42,6 +42,8 @@ jobs:
           flutter-version: '3.47.9'
           channel: stable
           cache: true
+      - name: Check build version
+        run: python3 tool/release_version.py
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
       - name: Check method trace coverage
@@ -91,26 +93,9 @@ jobs:
               exit 1
             fi
           done
-      - name: Check version and tag
+      - name: Set build version from tag
         id: version
-        env:
-          RELEASE_REF: ${{ github.ref }}
-        run: |
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-          match = re.search(r'^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$', Path('pubspec.yaml').read_text(), re.M)
-          if not match:
-              raise SystemExit('pubspec.yaml must contain a stable version: X.Y.Z+N')
-          version = match[1]
-          ref = os.environ['RELEASE_REF']
-          if ref.startswith('refs/tags/') and ref != f'refs/tags/v{version}':
-              raise SystemExit(f'Tag must equal v{version} from pubspec.yaml')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write(f'version={version}\n')
-              output.write(f'release=xmplus@{version}+{match[2]}\n')
-              output.write(f'dist={match[2]}\n')
-          PY
+        run: python3 tool/release_version.py
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
       - name: Restore source-built native media executables
@@ -215,6 +200,9 @@ jobs:
           flutter-version: '3.47.9'
           channel: stable
           cache: true
+      - name: Set build version from tag
+        shell: pwsh
+        run: python tool/release_version.py
       - name: Require release configuration
         shell: pwsh
         run: |
@@ -275,6 +263,9 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [signed, windows]
     runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-releases
+      queue: max
     permissions:
       contents: write
     steps:
@@ -301,7 +292,7 @@ jobs:
           (cd release && sha256sum ./*.apk ./*.zip ./*.exe > SHA256SUMS)
           python3 tool/release_notes.py "$RELEASE_TAG" --output release/RELEASE-NOTES.md
           release_flags=()
-          if [[ "$RELEASE_TAG" == "v1.1.8" ]]; then
+          if [[ "$RELEASE_TAG" == *"-"* ]]; then
             release_flags+=(--prerelease --latest=false)
           fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -311,3 +302,24 @@ jobs:
             gh release create "$RELEASE_TAG" release/*.apk release/*.zip release/*.exe release/SHA256SUMS \
               --verify-tag --title "$RELEASE_TAG" --notes-file release/RELEASE-NOTES.md "${release_flags[@]}"
           fi
+      - name: Update website release index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          index="$RUNNER_TEMP/releases.json"
+          contents='repos/{owner}/{repo}/contents/website'
+          sha=$(gh api "$contents?ref=website" --jq '.[] | select(.name == "releases.json") | .sha')
+          python3 tool/release_index.py --published-tag "$RELEASE_TAG" --output "$index"
+          if [[ "$sha" == "$(git hash-object "$index")" ]]; then
+            exit 0
+          fi
+          update=()
+          if [[ -n "$sha" ]]; then
+            update=(-f "sha=$sha")
+          fi
+          base64 -w0 "$index" | gh api --method PUT "$contents/releases.json" --silent \
+            -f branch=website -f "message=Update release index after $RELEASE_TAG" \
+            -F content=@- "${update[@]}"

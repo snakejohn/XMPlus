@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
@@ -527,7 +528,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage>
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 onPressed: _directory,
-                icon: const Icon(Icons.folder_open),
+                icon: const AppIcon(Icons.folder_open),
                 label: const Text('选择目录'),
               ),
             ),
@@ -656,7 +657,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage>
             const Divider(),
             const ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.link_off),
+              leading: AppIcon(Icons.link_off),
               title: Text('播放地址缓存'),
               subtitle: Text('清除所有账号及匿名播放地址，下次使用时重新获取；不删除已下载音频。'),
             ),
@@ -664,7 +665,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage>
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 onPressed: _clearingUrlCache ? null : _clearUrlCache,
-                icon: const Icon(Icons.delete_outline),
+                icon: const AppIcon(Icons.delete_outline),
                 label: Text(_clearingUrlCache ? '正在清除…' : '清除所有 URL 缓存'),
               ),
             ),
@@ -672,7 +673,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage>
               const Divider(),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.battery_saver_outlined),
+                leading: const AppIcon(Icons.battery_saver_outlined),
                 title: const Text('后台运行 / 电池优化'),
                 subtitle: Text(
                   _batteryExempt == null
@@ -689,7 +690,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage>
                   onPressed: _requestingBattery || _batteryExempt != false
                       ? null
                       : _requestBatteryExemption,
-                  icon: const Icon(Icons.open_in_new),
+                  icon: const AppIcon(Icons.open_in_new),
                   label: Text(_batteryExempt == true ? '已获系统豁免' : '申请忽略电池优化'),
                 ),
               ),

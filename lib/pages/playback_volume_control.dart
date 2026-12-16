@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/playback_action_button.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
@@ -12,12 +13,14 @@ class PlaybackVolumeControl extends StatefulWidget {
     required this.runtime,
     this.vertical = false,
     this.size = 64,
+    this.menuItem = false,
     super.key,
   });
 
   final AppRuntime runtime;
   final bool vertical;
   final double size;
+  final bool menuItem;
 
   @override
   State<PlaybackVolumeControl> createState() {
@@ -184,7 +187,7 @@ class _PlaybackVolumeControlState extends State<PlaybackVolumeControl> {
                             if (_saving) return;
                             await _save(muted: _failedMuted ?? !muted);
                           },
-                          icon: Icon(
+                          icon: AppIcon(
                             _failedMuted != null
                                 ? Icons.error_outline_rounded
                                 : muted || current == 0
@@ -297,7 +300,7 @@ class _PlaybackVolumeControlState extends State<PlaybackVolumeControl> {
               );
               controller.isOpen ? controller.close() : controller.open();
             };
-            final icon = Icon(
+            final icon = AppIcon(
               _failedMuted != null
                   ? Icons.error_outline_rounded
                   : muted || current == 0
@@ -305,13 +308,21 @@ class _PlaybackVolumeControlState extends State<PlaybackVolumeControl> {
                   : Icons.volume_up_rounded,
               size: widget.vertical ? null : 20,
             );
-            if (widget.vertical) {
+            if (widget.vertical || widget.menuItem) {
               return PlaybackActionButton(
                 size: widget.size,
+                menuItem: widget.menuItem,
+                menuValue: widget.menuItem
+                    ? (_saving
+                          ? '保存中'
+                          : muted
+                          ? '已静音'
+                          : _label(current))
+                    : null,
                 tooltip: '调整主音量或静音（所有专辑）',
                 onPressed: onPressed,
                 icon: icon,
-                label: _label(current),
+                label: widget.menuItem ? '音量' : _label(current),
               );
             }
             return Tooltip(

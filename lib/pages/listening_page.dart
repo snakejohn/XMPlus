@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../api/xmly_experience.dart';
 import '../api/xmly_client.dart';
@@ -1369,7 +1370,7 @@ class _ListeningPageState extends State<ListeningPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            AppIcon(
               _query.isEmpty
                   ? Icons.library_music_outlined
                   : Icons.search_off_rounded,
@@ -1492,6 +1493,7 @@ class _ListeningPageState extends State<ListeningPage>
               if (_active(epoch, key, identity)) play();
             },
       trailing: PopupMenuButton<String>(
+        icon: const AppIcon(Icons.more_vert),
         tooltip: '声音操作',
         enabled: !_acting,
         onSelected: (value) {
@@ -1850,9 +1852,9 @@ class _ListeningPageState extends State<ListeningPage>
             icon: row.unreadCount > 0
                 ? Badge(
                     label: Text('${row.unreadCount}'),
-                    child: const Icon(Icons.more_vert),
+                    child: const AppIcon(Icons.more_vert),
                   )
-                : const Icon(Icons.more_vert),
+                : const AppIcon(Icons.more_vert),
             onSelected: (value) async {
               AppLog.instance.trace(
                 "lib/pages/listening_page.dart::_ListeningPageState._subscriptionsTab.closure#3.closure#1",
@@ -2266,7 +2268,7 @@ class _ListeningPageState extends State<ListeningPage>
             TextButton.icon(
               key: const ValueKey('followedAnchorsLink'),
               onPressed: _openFollowedAnchors,
-              icon: const Icon(Icons.people_outline, size: 18),
+              icon: const AppIcon(Icons.people_outline, size: 18),
               label: const Text('关注的主播'),
             ),
           ],
@@ -2284,7 +2286,7 @@ class _ListeningPageState extends State<ListeningPage>
                 },
                 decoration: InputDecoration(
                   hintText: '搜索收听内容',
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: const AppIcon(Icons.search_rounded),
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
@@ -2296,7 +2298,7 @@ class _ListeningPageState extends State<ListeningPage>
                             _search.clear();
                             _searchChanged();
                           },
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const AppIcon(Icons.close_rounded),
                         ),
                 ),
               ),
@@ -2304,7 +2306,7 @@ class _ListeningPageState extends State<ListeningPage>
             const SizedBox(width: 8),
             IconButton(
               tooltip: '刷新收听列表',
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const AppIcon(Icons.refresh_rounded),
               onPressed: !_signedIn
                   ? null
                   : () {

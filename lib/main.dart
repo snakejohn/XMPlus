@@ -50,6 +50,7 @@ Future<void> main(List<String> arguments) async {
         'Android 原生音频组件': 'licenses/android/THIRD-PARTY-NOTICES.txt',
         'FFmpeg / FFprobe 与 LAME': 'licenses/media/THIRD-PARTY-NOTICES.txt',
         'HarmonyOS Sans': 'licenses/fonts/HarmonyOS_Sans_SC_LICENSE.txt',
+        'Lucide Icons': 'assets/icons/LICENSE.lucide',
       }.entries) {
         yield LicenseEntryWithLineBreaks([
           entry.key,

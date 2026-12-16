@@ -30,6 +30,7 @@ class DownloadTask {
     this.userConfirmed = false,
     this.needsConfirmation = false,
     this.error,
+    this.errorCode,
     this.warning,
     this.actualQuality,
     this.processingFailed = false,
@@ -59,6 +60,7 @@ class DownloadTask {
   final bool userConfirmed, needsConfirmation, processingFailed;
   final bool outputMissing, outputDeleted;
   final String? error, warning, actualQuality, receiptOperationId, finalPath;
+  final String? errorCode;
   final double bytesPerSecond;
   final DateTime? retryAt;
   final List<String> attemptedAccounts;
@@ -95,6 +97,7 @@ class DownloadTask {
     bool? userConfirmed,
     bool? needsConfirmation,
     Object? error = _keep,
+    Object? errorCode = _keep,
     int? receivedBytes,
     Object? totalBytes = _keep,
     double? bytesPerSecond,
@@ -126,6 +129,9 @@ class DownloadTask {
       userConfirmed: userConfirmed ?? this.userConfirmed,
       needsConfirmation: needsConfirmation ?? this.needsConfirmation,
       error: identical(error, _keep) ? this.error : error as String?,
+      errorCode: identical(errorCode, _keep)
+          ? (identical(error, _keep) ? this.errorCode : null)
+          : errorCode as String?,
       warning: identical(warning, _keep) ? this.warning : warning as String?,
       actualQuality: identical(actualQuality, _keep)
           ? this.actualQuality
@@ -165,6 +171,7 @@ class DownloadTask {
       'userConfirmed': userConfirmed,
       'needsConfirmation': needsConfirmation,
       'error': error,
+      if (errorCode != null) 'errorCode': errorCode,
       'receivedBytes': receivedBytes,
       'totalBytes': totalBytes,
       'warning': warning,
@@ -227,6 +234,7 @@ class DownloadTask {
       userConfirmed: value['userConfirmed'] as bool,
       needsConfirmation: value['needsConfirmation'] as bool,
       error: value['error'] as String?,
+      errorCode: value['errorCode'] as String?,
       receivedBytes: integer('receivedBytes'),
       warning: value['warning'] as String?,
       actualQuality: value['actualQuality'] as String?,

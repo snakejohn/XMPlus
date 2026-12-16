@@ -278,6 +278,7 @@ class PlayerService {
   int _observedAt = 0;
   String? error, status;
   String? _sourceWarning;
+  bool _focusDenied = false;
   bool _closed = false, _loaded = false, _actual = false;
   String? _completedTrackId;
   CloseSequence? _closeSteps;
@@ -351,6 +352,7 @@ class PlayerService {
     AppLog.instance.trace(
       "lib/services/player_service.dart::PlayerService.warning.get",
     );
+    if (_focusDenied) return '暂时无法播放，请稍后重试';
     return (_source != null && !_loading ? policy.warning : null) ??
         _sourceWarning;
   }
@@ -537,6 +539,10 @@ class PlayerService {
             _recordFailure(failure, stack);
           }
           error = _message(failure);
+          if (failure is XmlyException && failure.code == 'paid_content') {
+            status = null;
+            buffering = false;
+          }
           // Recovery must not replace the fault that stopped playback.
           try {
             await _driver.pause();
@@ -555,6 +561,18 @@ class PlayerService {
       "lib/services/player_service.dart::PlayerService._recordFailure",
     );
 
+    if (failure is XmlyException && failure.code == 'paid_content') {
+      AppLog.instance.write(
+        AppLogLevel.warning,
+        'player',
+        '付费内容，不可播放',
+        data: {'trackId': current?.id, 'account': libraryIdentity},
+        error: failure,
+        stackTrace: stack,
+        localOnly: true,
+      );
+      return;
+    }
     final expected =
         failure is DownloadStopped ||
         failure is ArgumentError ||
@@ -605,6 +623,8 @@ class PlayerService {
 
     if (failure is XmlyException) {
       switch (failure.code) {
+        case 'paid_content':
+          return '付费内容，不可播放';
         case 'file_missing':
           return '音频文件已丢失，请重新下载';
         case 'usage_uncertain':
@@ -1982,6 +2002,7 @@ class PlayerService {
     ({double position, int updatedAt, bool fromCloud})? historyProgress,
     bool manualReplay = false,
     bool startPlaying = true,
+    bool resuming = false,
     String? localTaskId,
     DownloadBatch? confirmedDownload,
     bool allowDownloadConfirmation = true,
@@ -2002,6 +2023,7 @@ class PlayerService {
         historyProgress: historyProgress,
         manualReplay: manualReplay || selectedStart != null,
         startPlaying: startPlaying,
+        resuming: resuming,
         localTaskId: localTaskId,
         confirmedDownload: confirmedDownload,
         allowDownloadConfirmation: allowDownloadConfirmation,
@@ -2011,9 +2033,20 @@ class PlayerService {
         _restoredTrackId = null;
         _restoredPosition = null;
       }
+    } on XmlyException catch (failure, stack) {
+      if (failure.code != 'paid_content') rethrow;
+      if (request != _request || _closed) return;
+      _recordFailure(failure, stack);
+      error = _message(failure);
+      status = null;
+      buffering = false;
+      _setPlaying(false);
+      _actual = false;
     } finally {
       _loading = false;
       _notify();
+      // Admission can fail or be cancelled after detaching the old source.
+      if (resuming && _source == null) await _driver.pause();
     }
   }
 
@@ -2023,6 +2056,7 @@ class PlayerService {
     ({double position, int updatedAt, bool fromCloud})? historyProgress,
     bool manualReplay = false,
     bool startPlaying = true,
+    required bool resuming,
     String? localTaskId,
     DownloadBatch? confirmedDownload,
     bool allowDownloadConfirmation = true,
@@ -2040,7 +2074,7 @@ class PlayerService {
             downloads.task(previousTaskId).track.id == track.id
         ? previousTaskId
         : null;
-    await _stopSource(localTarget: track);
+    await _stopSource(localTarget: track, retainFocus: resuming);
     if (request != _request) return;
     // The queue has committed; a failed admission must not attach the previous
     // episode's position or observations to this newly selected track.
@@ -2148,7 +2182,12 @@ class PlayerService {
       _pendingResumeSource = resumeSource;
       rate = settings.speed;
       volume = settings.outputVolume;
-      await _driver.open(source.uri, epoch: epoch, startPosition: position);
+      await _driver.open(
+        source.uri,
+        epoch: epoch,
+        startPosition: position,
+        retainFocus: resuming,
+      );
       await _driver.setRate(rate);
       await _driver.setVolume(volume);
       if (position > 0) {
@@ -2170,10 +2209,7 @@ class PlayerService {
         await _sleep(sleep);
         return;
       }
-      if (startPlaying) {
-        await _driver.play();
-        ++_playbackRecoveryRevision;
-      }
+      if (startPlaying) await _playSource(request);
       status = source.supportsRanges ? null : '此音频暂不支持快速跳转，跳转时可能需要等待';
       AppLog.instance.write(
         AppLogLevel.info,
@@ -2545,6 +2581,13 @@ class PlayerService {
       }
       downloads.prioritize(task.id);
       if (!task.active) {
+        if (task.needsConfirmation && task.errorCode == 'paid_content') {
+          throw const XmlyException(
+            'paid_content',
+            '付费内容，不可播放',
+            definitive: true,
+          );
+        }
         await downloads.resume(
           task.id,
           isActive: () {
@@ -2564,6 +2607,14 @@ class PlayerService {
           await pipeline.releaseTask(retained!);
           retained = null;
           return source;
+        }
+        if (latest.state == DownloadState.failed &&
+            latest.errorCode == 'paid_content') {
+          throw const XmlyException(
+            'paid_content',
+            '付费内容，不可播放',
+            definitive: true,
+          );
         }
         if (!latest.active)
           throw const XmlyException('download_stopped', '下载尚未就绪，请检查任务');
@@ -2650,17 +2701,17 @@ class PlayerService {
         AppLog.instance.trace(
           "lib/services/player_service.dart::PlayerService.pause.closure#1.closure#1",
         );
-        return _pause();
+        return _pause(userInitiated: true);
       });
     });
   }
 
-  Future<void> _pause({bool sleep = false}) async {
+  Future<void> _pause({bool sleep = false, bool userInitiated = false}) async {
     AppLog.instance.trace(
       "lib/services/player_service.dart::PlayerService._pause",
     );
 
-    await _driver.pause();
+    await _driver.pause(retainFocus: userInitiated);
     _setPlaying(false);
     await ledger.observe(playing: false, buffering: buffering, speed: rate);
     await _saveProgress(terminal: true);
@@ -2672,6 +2723,23 @@ class PlayerService {
             : download['pauseDownloadWithPlayback'] == true))
       await downloads.pause(task);
     _notify();
+  }
+
+  Future<void> _playSource(int request) async {
+    AppLog.instance.trace(
+      "lib/services/player_service.dart::PlayerService._playSource",
+    );
+
+    final result = await _driver.play();
+    if (request != _request || result == AudioPlayResult.cancelled) return;
+    _focusDenied = result == AudioPlayResult.focusDenied;
+    if (_focusDenied) {
+      _manualPaused = true;
+      _setPlaying(false);
+      return;
+    }
+    ++_playbackRecoveryRevision;
+    error = null;
   }
 
   Future<void> resume() {
@@ -2716,15 +2784,14 @@ class PlayerService {
             request,
             resumePosition: saved,
             manualReplay: _manualChapterPosition,
+            resuming: true,
           );
           return;
         }
         _official.start('player', current!, playbackIdentity);
         _sleepStopped = false;
         _manualPaused = false;
-        await _driver.play();
-        ++_playbackRecoveryRevision;
-        error = null;
+        await _playSource(request);
         _notify();
       });
     });
@@ -3603,12 +3670,15 @@ class PlayerService {
     final actualPosition = _observedPosition;
     final identity = playbackIdentity;
     final observedAt = _observedAt;
+    final observedDuration = duration;
+    final completed = _completedTrackId == track.id;
     final previous = _localProgress(track);
     if (actualPosition.isFinite &&
         actualPosition >= 0 &&
         actualPosition <= 2147483647 &&
         (previous?.position != actualPosition ||
-            previous?.updatedAt != observedAt)) {
+            previous?.updatedAt != observedAt ||
+            (terminal && completed))) {
       await storage.transaction((state) {
         AppLog.instance.trace(
           "lib/services/player_service.dart::PlayerService._saveProgress.closure#1",
@@ -3626,9 +3696,15 @@ class PlayerService {
             : <String, dynamic>{};
         // Keep recent positions bounded; replacing an entry moves it to the end.
         progress.remove(track.id);
+        final metadata = track.toJson()
+          ..remove('raw')
+          ..remove('intro');
+        if (observedDuration > 0) metadata['duration'] = observedDuration;
         progress[track.id] = {
           'position': actualPosition,
           'updatedAt': observedAt,
+          'track': metadata,
+          'completed': completed,
         };
         while (progress.length > 5000) {
           progress.remove(progress.keys.first);
@@ -4253,7 +4329,9 @@ class PlayerService {
     }
     if (task.state == DownloadState.paused ||
         task.state == DownloadState.failed) {
-      await _driver.pause();
+      await _driver.pause(
+        retainFocus: _manualPaused && task.state == DownloadState.paused,
+      );
       _setPlaying(false);
       await ledger.observe(playing: false, buffering: buffering, speed: rate);
       await _saveProgress(terminal: true);
@@ -4268,12 +4346,14 @@ class PlayerService {
 
     final source = _source;
     _source = null;
+    _focusDenied = false;
     _cloudResumeEpoch = null;
     await source?.release?.call();
   }
 
   Future<void> _stopSource({
     bool preserveUnknown = false,
+    bool retainFocus = false,
     Track? localTarget,
   }) async {
     AppLog.instance.trace(
@@ -4281,7 +4361,7 @@ class PlayerService {
     );
 
     _endSeekPosition = null;
-    await _driver.pause();
+    await _driver.pause(retainFocus: retainFocus);
     _setPlaying(false);
     if (preserveUnknown ||
         (ledger.needsRestart &&
@@ -4309,7 +4389,7 @@ class PlayerService {
         await _saveProgress(terminal: true, sync: false);
       }
     }
-    await _driver.stop();
+    await _driver.stop(retainFocus: retainFocus);
     if (_source != null) {
       AppLog.instance.write(
         AppLogLevel.info,

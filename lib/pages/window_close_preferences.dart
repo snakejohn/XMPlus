@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
 import '../storage/app_storage.dart';
@@ -121,7 +122,7 @@ class _WindowCloseChoiceDialogState extends State<WindowCloseChoiceDialog> {
                   : colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
+            child: AppIcon(
               icon,
               size: 22,
               color: recommended ? colors.primary : colors.onSurfaceVariant,

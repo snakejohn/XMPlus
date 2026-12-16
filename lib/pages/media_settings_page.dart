@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../common/widgets/app_header.dart';
 import '../models/xmly_models.dart';
@@ -429,7 +430,7 @@ class _MediaSettingsPageState extends State<MediaSettingsPage> {
                     );
                     _pick(controller, name);
                   },
-            icon: const Icon(Icons.folder_open),
+            icon: const AppIcon(Icons.folder_open),
           ),
         ],
       ),
@@ -861,7 +862,7 @@ class _AlbumTagsPageState extends State<AlbumTagsPage> {
                                       _reset(entry.key);
                                     });
                                   },
-                            icon: const Icon(Icons.restart_alt),
+                            icon: const AppIcon(Icons.restart_alt),
                           ),
                         ),
                         validator: (value) {

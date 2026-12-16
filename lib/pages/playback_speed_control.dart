@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/playback_action_button.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
@@ -13,12 +14,14 @@ class PlaybackSpeedControl extends StatefulWidget {
     required this.runtime,
     this.albumId,
     this.size = 64,
+    this.menuItem = false,
     super.key,
   });
 
   final AppRuntime runtime;
   final String? albumId;
   final double size;
+  final bool menuItem;
 
   @override
   State<PlaybackSpeedControl> createState() {
@@ -278,9 +281,13 @@ class _PlaybackSpeedControlState extends State<PlaybackSpeedControl> {
         );
         return PlaybackActionButton(
           size: widget.size,
+          menuItem: widget.menuItem,
+          menuValue: widget.menuItem
+              ? (_saving ? '保存中' : _label(current))
+              : null,
           tooltip: '调整播放倍速',
-          icon: const Icon(Icons.speed_rounded),
-          label: _label(current),
+          icon: const AppIcon(Icons.speed_rounded),
+          label: widget.menuItem ? '倍速' : _label(current),
           onPressed: () {
             AppLog.instance.trace(
               "lib/pages/playback_speed_control.dart::_PlaybackSpeedControlState.build.closure#4.closure#1",

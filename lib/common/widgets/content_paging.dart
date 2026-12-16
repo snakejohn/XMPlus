@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/app_log.dart';
 import 'adaptive_text.dart';
+import 'app_icon.dart';
 
 class ContentPaging extends StatelessWidget {
   const ContentPaging({
@@ -116,7 +117,7 @@ class ContentPaging extends StatelessWidget {
                     );
                     onPage(page - 1);
                   },
-            icon: const Icon(Icons.chevron_left),
+            icon: const AppIcon(Icons.chevron_left),
           ),
           Expanded(
             child: TextButton(
@@ -152,7 +153,7 @@ class ContentPaging extends StatelessWidget {
                     );
                     onPage(page + 1);
                   },
-            icon: const Icon(Icons.chevron_right),
+            icon: const AppIcon(Icons.chevron_right),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../api/xmly_anchor.dart';
 import '../api/xmly_client.dart';
@@ -1019,7 +1020,7 @@ class _AnchorPageState extends State<AnchorPage>
                 dimension: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : Icon(_following == true ? Icons.check : Icons.add, size: 18),
+            : AppIcon(_following == true ? Icons.check : Icons.add, size: 18),
         label: Text(
           !client.accountAvailable
               ? '登录后关注'
@@ -1041,7 +1042,7 @@ class _AnchorPageState extends State<AnchorPage>
     final colors = Theme.of(context).colorScheme;
     final fallback = ColoredBox(
       color: colors.surfaceContainerHighest,
-      child: Icon(
+      child: AppIcon(
         Icons.person_outline,
         size: size * .45,
         color: colors.onSurfaceVariant,
@@ -1174,7 +1175,7 @@ class _AnchorPageState extends State<AnchorPage>
         final wide = constraints.maxWidth >= 640 * scale;
         final badges = <Widget>[
           if (profile?.verified == true)
-            Icon(
+            AppIcon(
               Icons.verified_rounded,
               size: 20,
               color: theme.colorScheme.primary,
@@ -1439,7 +1440,7 @@ class _AnchorPageState extends State<AnchorPage>
           IconButton(
             tooltip: '刷新',
             onPressed: _reload,
-            icon: const Icon(Icons.refresh),
+            icon: const AppIcon(Icons.refresh),
           ),
         ],
       ),
@@ -1622,7 +1623,7 @@ class _AnchorPageState extends State<AnchorPage>
                                             );
                                             unawaited(_play(track));
                                           },
-                                          icon: const Icon(Icons.play_arrow),
+                                          icon: const AppIcon(Icons.play_arrow),
                                         ),
                                         IconButton(
                                           tooltip: '下载',
@@ -1632,7 +1633,7 @@ class _AnchorPageState extends State<AnchorPage>
                                             );
                                             unawaited(_download(track));
                                           },
-                                          icon: const Icon(
+                                          icon: const AppIcon(
                                             Icons.download_outlined,
                                           ),
                                         ),
@@ -1742,7 +1743,7 @@ class _AnchorAlbumCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: color.withValues(alpha: .7)),
+            AppIcon(icon, size: 16, color: color.withValues(alpha: .7)),
             const SizedBox(width: 5),
             Flexible(
               child: Text(

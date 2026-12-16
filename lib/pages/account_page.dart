@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../api/xmly_profile.dart';
 import '../api/xmly_login.dart';
@@ -672,7 +673,7 @@ class _AccountPageState extends State<AccountPage> {
                     child: SizedBox.square(
                       dimension: 40,
                       child: avatar == null
-                          ? const Icon(Icons.account_circle_outlined, size: 40)
+                          ? const AppIcon(Icons.account_circle_outlined, size: 40)
                           : Image(
                               image: LoggedNetworkImage(avatar.toString()),
                               fit: BoxFit.cover,
@@ -680,7 +681,7 @@ class _AccountPageState extends State<AccountPage> {
                                 AppLog.instance.trace(
                                   'lib/pages/account_page.dart::_AccountPageState._account.closure#1',
                                 );
-                                return const Icon(
+                                return const AppIcon(
                                   Icons.account_circle_outlined,
                                   size: 40,
                                 );
@@ -725,7 +726,7 @@ class _AccountPageState extends State<AccountPage> {
                             );
                             _openImport(recoveryIdentity: identity);
                           },
-                    icon: const Icon(Icons.key),
+                    icon: const AppIcon(Icons.key),
                     label: const Text('恢复此账号登录'),
                   ),
                   TextButton(
@@ -771,7 +772,7 @@ class _AccountPageState extends State<AccountPage> {
                             );
                             _openImport(recoveryIdentity: identity);
                           },
-                    icon: const Icon(Icons.key),
+                    icon: const AppIcon(Icons.key),
                     label: const Text('更新登录'),
                   ),
                   if (!primary || !active)
@@ -875,12 +876,12 @@ class _AccountPageState extends State<AccountPage> {
                 children: [
                   FilledButton.icon(
                     onPressed: _busy ? null : _openImport,
-                    icon: const Icon(Icons.key),
+                    icon: const AppIcon(Icons.key),
                     label: const Text('Cookie 登录'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _openSms,
-                    icon: const Icon(Icons.sms_outlined),
+                    icon: const AppIcon(Icons.sms_outlined),
                     label: const Text('短信登录'),
                   ),
                 ],

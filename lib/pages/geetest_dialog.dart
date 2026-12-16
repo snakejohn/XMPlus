@@ -13,6 +13,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:path/path.dart' as p;
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../services/app_log.dart';
 import '../services/webview_log.dart';
 
@@ -515,7 +516,7 @@ class _GeetestDialogState extends State<GeetestDialog> {
                         const SizedBox(height: 16),
                         TextButton.icon(
                           onPressed: _openInstaller,
-                          icon: const Icon(Icons.open_in_new),
+                          icon: const AppIcon(Icons.open_in_new),
                           label: const Text('微软 WebView2 下载页'),
                         ),
                       ],

@@ -14,6 +14,10 @@ class PlaybackActionButton extends StatelessWidget {
     this.size = 64,
     this.emphasized = false,
     this.showLabel = true,
+    this.failureKey,
+    this.menuItem = false,
+    this.menuValue,
+    this.menuTrailing,
   });
 
   final Widget icon;
@@ -24,6 +28,13 @@ class PlaybackActionButton extends StatelessWidget {
   final bool emphasized;
   final bool showLabel;
 
+  /// An event token only: a new non-null value briefly shakes the icon.
+  final Object? failureKey;
+
+  final bool menuItem;
+  final String? menuValue;
+  final Widget? menuTrailing;
+
   @override
   Widget build(BuildContext context) {
     AppLog.instance.trace(
@@ -32,6 +43,51 @@ class PlaybackActionButton extends StatelessWidget {
 
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    if (menuItem) {
+      return Tooltip(
+        message: tooltip ?? label,
+        child: MenuItemButton(
+          closeOnActivate: false,
+          onPressed: onPressed,
+          style: ButtonStyle(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 50)),
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 12),
+            ),
+            visualDensity: VisualDensity.standard,
+            textStyle: WidgetStatePropertyAll(theme.textTheme.bodyMedium),
+          ),
+          leadingIcon: IconTheme.merge(
+            data: const IconThemeData(size: 20),
+            child: _PlaybackFailureFeedback(
+              failureKey: failureKey,
+              child: icon,
+            ),
+          ),
+          trailingIcon: menuValue == null && menuTrailing == null
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (menuValue != null)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 100),
+                        child: Text(
+                          menuValue!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    if (menuTrailing != null) menuTrailing!,
+                  ],
+                ),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      );
+    }
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 140);
@@ -51,7 +107,7 @@ class PlaybackActionButton extends StatelessWidget {
     );
     final iconWidget = IconTheme.merge(
       data: IconThemeData(size: iconSize),
-      child: icon,
+      child: _PlaybackFailureFeedback(failureKey: failureKey, child: icon),
     );
 
     return Tooltip(
@@ -142,6 +198,96 @@ class PlaybackActionButton extends StatelessWidget {
               : Semantics(label: label, child: iconWidget),
         ),
       ),
+    );
+  }
+}
+
+class _PlaybackFailureFeedback extends StatefulWidget {
+  const _PlaybackFailureFeedback({
+    required this.failureKey,
+    required this.child,
+  });
+
+  final Object? failureKey;
+  final Widget child;
+
+  @override
+  State<_PlaybackFailureFeedback> createState() {
+    AppLog.instance.trace(
+      'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedback.createState',
+    );
+    return _PlaybackFailureFeedbackState();
+  }
+}
+
+class _PlaybackFailureFeedbackState extends State<_PlaybackFailureFeedback>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shake;
+  bool _reduceMotion = false;
+
+  @override
+  void initState() {
+    AppLog.instance.trace(
+      'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedbackState.initState',
+    );
+    super.initState();
+    _shake = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      value: 1,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    AppLog.instance.trace(
+      'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedbackState.didChangeDependencies',
+    );
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion) _shake.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlaybackFailureFeedback oldWidget) {
+    AppLog.instance.trace(
+      'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedbackState.didUpdateWidget',
+    );
+    super.didUpdateWidget(oldWidget);
+    if (!_reduceMotion &&
+        widget.failureKey != null &&
+        widget.failureKey != oldWidget.failureKey) {
+      _shake.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    AppLog.instance.trace(
+      'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedbackState.dispose',
+    );
+    _shake.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    AppLog.instance.trace(
+      'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedbackState.build',
+    );
+    return AnimatedBuilder(
+      animation: _shake,
+      child: widget.child,
+      builder: (context, child) {
+        AppLog.instance.trace(
+          'lib/common/widgets/playback_action_button.dart::_PlaybackFailureFeedbackState.build.closure#1',
+        );
+        final t = _shake.value;
+        return Transform.translate(
+          offset: Offset(math.sin(t * math.pi * 6) * (1 - t) * 2.8, 0),
+          child: child,
+        );
+      },
     );
   }
 }

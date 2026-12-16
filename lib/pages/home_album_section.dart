@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_experience.dart';
 import '../models/xmly_models.dart';
 import 'catalogue_page.dart';
@@ -75,7 +76,7 @@ class HomeAlbumSection extends StatelessWidget {
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            Icon(
+                            AppIcon(
                               Icons.chevron_right_rounded,
                               size: 20,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -324,7 +325,7 @@ class _HomeAlbumCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            AppIcon(
               Icons.star_rounded,
               size: 14,
               color: Theme.of(context).colorScheme.primary,

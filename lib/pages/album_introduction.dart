@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../api/xmly_experience.dart';
 import '../models/xmly_models.dart';
@@ -77,7 +78,7 @@ class AlbumIntroduction extends StatelessWidget {
                 );
                 return _open(context);
               },
-              icon: const Icon(Icons.notes_rounded, size: 18),
+              icon: const AppIcon(Icons.notes_rounded, size: 18),
               label: const Text('查看完整简介'),
             ),
             if (subscriptionAction != null) subscriptionAction!,
@@ -226,7 +227,7 @@ class _CompleteIntroductionState extends State<_CompleteIntroduction> {
             );
             Navigator.of(context).maybePop();
           },
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          icon: const AppIcon(Icons.arrow_back_ios_new_rounded),
         ),
       ),
       body: Center(

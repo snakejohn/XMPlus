@@ -490,6 +490,7 @@ class AudioCache {
                   'login_required',
                   'login_expired',
                   'permission_denied',
+                  'paid_content',
                   'insufficient_quota',
                   'preview_only',
                   'media_unauthorized',
@@ -1606,6 +1607,7 @@ class AudioCache {
           "lib/services/audio_cache.dart::AudioCache._readStream.closure#1",
         );
 
+        if (_closed) throw const XmlyException('cache_closed', '缓存已关闭');
         // Windows cannot rename a partial block while a reader holds its handle.
         RandomAccessFile handle;
         try {
@@ -1688,6 +1690,12 @@ class AudioCache {
     if (_closed) return;
     _closed = true;
     await pause();
+    // Wait for readers to release file handles before callers delete the cache.
+    await _disk.synchronized(() {
+      AppLog.instance.trace(
+        "lib/services/audio_cache.dart::AudioCache.close.closure#1",
+      );
+    });
     _openDirectories.remove(
       Platform.isWindows ? directory.toLowerCase() : directory,
     );

@@ -2,6 +2,7 @@
   <img width="160" height="160" src="assets/branding/xmplus.png" alt="XMPlus">
   <h1>XMPlus</h1>
   <p>使用 Flutter 开发的喜马拉雅第三方下载与收听客户端</p>
+  <p><a href="https://xmplus.vivian-ancestor.cv">官网</a></p>
 
   [![Android CI](https://github.com/teikengstudio/XMPlus/actions/workflows/android.yml/badge.svg)](https://github.com/teikengstudio/XMPlus/actions/workflows/android.yml)
   [![GitHub release](https://img.shields.io/github/v/release/teikengstudio/XMPlus)](https://github.com/teikengstudio/XMPlus/releases/latest)

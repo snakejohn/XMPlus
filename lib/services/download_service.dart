@@ -960,6 +960,7 @@ class DownloadService {
             error: error,
             stackTrace: stack,
             promptUser: !expected,
+            localOnly: error is XmlyException && error.code == 'paid_content',
           );
         }
         job.state = 'failed';
@@ -1388,6 +1389,8 @@ class DownloadService {
               error: failure,
               stackTrace: failureStack,
               promptUser: !expected,
+              localOnly:
+                  failure is XmlyException && failure.code == 'paid_content',
             );
           }
         }
@@ -1555,6 +1558,7 @@ class DownloadService {
               'rejected',
               'usage_uncertain',
               'permission_denied',
+              'paid_content',
               'forbidden',
               'unauthorized',
               'quota_unavailable',
@@ -1693,6 +1697,9 @@ class DownloadService {
                   ? DownloadState.queued
                   : DownloadState.failed,
               error: item.error,
+              errorCode: item._failure is XmlyException
+                  ? item._failure.code
+                  : null,
             );
             next[id] = created;
             admitted.add(created);
@@ -1731,6 +1738,9 @@ class DownloadService {
               needsConfirmation: item.error != null,
               attemptedAccounts: item.attemptedAccounts,
               error: item.error,
+              errorCode: item._failure is XmlyException
+                  ? item._failure.code
+                  : null,
               retryAt: null,
               retryCount: 0,
             );
@@ -2959,11 +2969,8 @@ class DownloadService {
         // The caller owns the stopped state and waits for this worker to drain.
       } catch (error, stack) {
         final normalized = identical(error, control._normalizedFailure);
-        _failure(
-          task(id),
-          normalized ? control._failureCause! : error,
-          normalized ? control._failureStack! : stack,
-        );
+        final cause = normalized ? control._failureCause! : error;
+        _failure(task(id), cause, normalized ? control._failureStack! : stack);
         final reason = _message(error);
         try {
           final changed =
@@ -2986,6 +2993,7 @@ class DownloadService {
                         : DownloadState.failed,
                     needsConfirmation: changed,
                     error: reason,
+                    errorCode: cause is XmlyException ? cause.code : null,
                     bytesPerSecond: 0,
                     processingFailed:
                         item.processingFailed ||
@@ -3011,6 +3019,7 @@ class DownloadService {
           final failed = item.copyWith(
             state: DownloadState.failed,
             error: reason,
+            errorCode: cause is XmlyException ? cause.code : null,
             bytesPerSecond: 0,
           );
           _state(failed, previous: item);
@@ -3679,6 +3688,7 @@ class DownloadService {
                   'login_required',
                   'login_expired',
                   'permission_denied',
+                  'paid_content',
                   'insufficient_quota',
                   'confirmation_changed',
                   'confirmation_required',
@@ -3836,6 +3846,7 @@ class DownloadService {
           'receipt_required',
           'insufficient_quota',
           'content_removed',
+          'paid_content',
           'login_required',
           'login_expired',
           'original_account_required',
@@ -3873,6 +3884,7 @@ class DownloadService {
       error: error,
       stackTrace: stack,
       promptUser: !_expected(error),
+      localOnly: error is XmlyException && error.code == 'paid_content',
     );
   }
 
@@ -3895,6 +3907,8 @@ class DownloadService {
     }
     if (error is XmlyException) {
       switch (error.code) {
+        case 'paid_content':
+          return '付费内容，不可播放';
         case 'original_account_required':
           return '原任务含已确认或未知的扣时，请先登录并选择原账号继续';
         case 'confirmation_changed':

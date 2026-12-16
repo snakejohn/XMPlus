@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../services/app_log.dart';
 
 /// The same account-owned actions remain visible on album detail surfaces.
@@ -26,7 +27,7 @@ class AlbumActionBar extends StatelessWidget {
     AppLog.instance.trace(
       "lib/pages/album_action_bar.dart::AlbumActionBar.build",
     );
-    const red = Color(0xffff414a);
+    final colors = Theme.of(context).colorScheme;
     return Material(
       color: Theme.of(context).colorScheme.surface,
       elevation: 8,
@@ -60,12 +61,10 @@ class AlbumActionBar extends StatelessWidget {
                         child: TextButton(
                           onPressed: subscriptionBusy ? null : onSubscribe,
                           style: TextButton.styleFrom(
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerLow,
+                            backgroundColor: colors.surfaceContainerLow,
                             foregroundColor: subscribed == true
-                                ? Colors.grey
-                                : red,
+                                ? colors.onSurfaceVariant
+                                : colors.primary,
                             minimumSize: const Size(112, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
@@ -96,23 +95,21 @@ class AlbumActionBar extends StatelessWidget {
                         child: FilledButton.icon(
                           onPressed: playBusy ? null : onPlay,
                           style: FilledButton.styleFrom(
-                            backgroundColor: red,
-                            foregroundColor: Colors.white,
                             minimumSize: const Size(0, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
                           ),
                           icon: playBusy
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: colors.onPrimary,
                                   ),
                                 )
-                              : const Icon(
+                              : const AppIcon(
                                   Icons.play_circle_fill_rounded,
                                   size: 21,
                                 ),

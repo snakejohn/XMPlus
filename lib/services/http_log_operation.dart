@@ -141,6 +141,7 @@ class HttpLogOperation {
         error is XmlyException &&
         error.code == 'media_unauthorized' &&
         _failures.last['httpStatus'] == 403;
+    final paidContent = error is XmlyException && error.code == 'paid_content';
     AppLog.instance.write(
       AppLogLevel.error,
       kind == 'api' ? 'api' : 'network',
@@ -159,7 +160,7 @@ class HttpLogOperation {
       error: error,
       stackTrace: stack,
       networkError: kind == 'transport' || kind == 'timeout',
-      localOnly: expiredMediaUrl,
+      localOnly: expiredMediaUrl || paidContent,
       promptUser:
           promptUser &&
           _promptUser &&
@@ -167,6 +168,7 @@ class HttpLogOperation {
               const {
                 'login_required',
                 'login_expired',
+                'paid_content',
                 'permission_denied',
                 'rate_limited',
                 'media_unauthorized',

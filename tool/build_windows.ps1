@@ -310,12 +310,14 @@ if ($sdk.frameworkVersion -ne '3.47.9' -or $sdk.dartSdkVersion -ne '3.13.7') {
     throw 'Required SDK: Flutter 3.47.9 / Dart 3.13.7. Update the selected SDK before packaging.'
 }
 $pubspec = [IO.File]::ReadAllText((Join-Path $ProjectRoot 'pubspec.yaml'), [Text.Encoding]::UTF8)
-$versionMatch = [regex]::Match($pubspec, '(?m)^version:[ \t]*(?<version>(?<release>[0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+)[ \t]*\r?$')
+$versionMatch = [regex]::Match($pubspec, '(?m)^version:[ \t]*(?<version>(?<release>(?<core>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?)\+[0-9]+)[ \t]*\r?$')
 if ($pubspec -notmatch '(?m)^name:\s*xmly_flutter\s*$' -or -not $versionMatch.Success) {
-    throw 'This packaging script requires xmly_flutter with a stable pubspec version X.Y.Z+N.'
+    throw 'This packaging script requires xmly_flutter with a pubspec version X.Y.Z[-prerelease]+N.'
 }
 $PackageVersion = $versionMatch.Groups['version'].Value
 $ReleaseVersion = $versionMatch.Groups['release'].Value
+# Preserve Inno's existing zero revision; the Flutter runner uses the pubspec build number.
+$InstallerFileVersion = $versionMatch.Groups['core'].Value + '.0'
 $PackageName = "XMPlus-$ReleaseVersion-windows-x64"
 $SourceName = "XMPlus-$ReleaseVersion-source"
 if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $ProjectRoot $OutputDirectory }
@@ -398,6 +400,10 @@ try {
     Assert-Hash (Join-Path $source 'pubspec.lock') $lockHash
 
     $release = Join-Path $source 'build\windows\x64\runner\Release'
+    $runnerProductVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $release 'XMPlus.exe')).ProductVersion
+    if ($runnerProductVersion -cne $PackageVersion) {
+        throw "Runner ProductVersion mismatch: expected $PackageVersion, got $runnerProductVersion."
+    }
     Copy-File (Join-Path $release 'XMPlus.exe') (Join-Path $bundle 'XMPlus.exe')
     Copy-Tree (Join-Path $release 'data') (Join-Path $bundle 'data') 'runtime'
     foreach ($dll in Get-ChildItem -LiteralPath $release -Filter '*.dll' -File) {
@@ -588,7 +594,7 @@ try {
         # Compile only from the admitted dist runtime, never raw runner output.
         foreach ($file in $manifest.files) { Assert-Hash (Child-Path $target $file.path) $file.sha256 }
         if (@(File-Inventory $target).Count -ne $manifest.files.Count) { throw 'Installed runtime inventory mismatch.' }
-        & $InnoCompiler '/Qp' "/DAppVersion=$ReleaseVersion" "/DRuntimeDirectory=$target" "/DPackageOutputDirectory=$stage" (Join-Path $ProjectRoot 'windows\setup.iss')
+        & $InnoCompiler '/Qp' "/DAppVersion=$ReleaseVersion" "/DAppFileVersion=$InstallerFileVersion" "/DRuntimeDirectory=$target" "/DPackageOutputDirectory=$stage" (Join-Path $ProjectRoot 'windows\setup.iss')
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup exited with code $LASTEXITCODE." }
         $stagedSetup = Join-Path $stage ($PackageName + '-setup.exe')
         if (-not (Test-Path -LiteralPath $stagedSetup -PathType Leaf) -or (Get-Item -LiteralPath $stagedSetup).Length -eq 0) {

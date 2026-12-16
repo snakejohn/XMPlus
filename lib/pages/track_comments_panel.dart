@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../api/xmly_comments.dart';
 import '../models/xmly_models.dart';
@@ -311,13 +312,13 @@ class _TrackCommentsPanelState extends State<TrackCommentsPanel> {
                   IconButton(
                     tooltip: '刷新评论',
                     onPressed: _feed.busy ? null : _refresh,
-                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                    icon: const AppIcon(Icons.refresh_rounded, size: 20),
                   ),
                   if (widget.onClose != null)
                     IconButton(
                       tooltip: '收起评论',
                       onPressed: widget.onClose,
-                      icon: const Icon(Icons.close_rounded, size: 20),
+                      icon: const AppIcon(Icons.close_rounded, size: 20),
                     ),
                 ],
               ),
@@ -402,7 +403,7 @@ class _TrackCommentsPanelState extends State<TrackCommentsPanel> {
                                                 : comment.id;
                                           });
                                         },
-                                        icon: Icon(
+                                        icon: AppIcon(
                                           expanded
                                               ? Icons.expand_less
                                               : Icons.expand_more,
@@ -506,7 +507,7 @@ class _TrackCommentsPanelState extends State<TrackCommentsPanel> {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(Icons.send_outlined),
+                                : const AppIcon(Icons.send_outlined),
                           ),
                         ],
                       ),
@@ -681,7 +682,7 @@ class _CommentContentState extends State<_CommentContent> {
             child: SizedBox.square(
               dimension: avatarSize,
               child: comment.avatarUrl == null
-                  ? Icon(Icons.account_circle_outlined, size: avatarSize)
+                  ? AppIcon(Icons.account_circle_outlined, size: avatarSize)
                   : Image(
                       image: LoggedNetworkImage(comment.avatarUrl.toString()),
                       fit: BoxFit.cover,
@@ -689,7 +690,7 @@ class _CommentContentState extends State<_CommentContent> {
                         AppLog.instance.trace(
                           "lib/pages/track_comments_panel.dart::_CommentContentState.build.closure#1",
                         );
-                        return Icon(
+                        return AppIcon(
                           Icons.account_circle_outlined,
                           size: avatarSize,
                         );
@@ -760,7 +761,7 @@ class _CommentContentState extends State<_CommentContent> {
                               dimension: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Icon(
+                          : AppIcon(
                               comment.liked
                                   ? Icons.thumb_up
                                   : Icons.thumb_up_outlined,

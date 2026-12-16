@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/xmly_models.dart';
 import 'app_log.dart';
 import 'http_log_operation.dart';
 
@@ -108,7 +109,10 @@ class HttpLogAttempt {
       status: status,
       apiCode: apiCode,
     );
-    final localOnly = !reportFailure || _operation != null;
+    final localOnly =
+        !reportFailure ||
+        _operation != null ||
+        error is XmlyException && error.code == 'paid_content';
     AppLog.instance.write(
       AppLogLevel.error,
       'network',

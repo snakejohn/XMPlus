@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
+import '../common/widgets/playback_action_button.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
 
@@ -30,8 +32,13 @@ IconData playbackModeIcon(String mode) {
 }
 
 class PlaybackModeButton extends StatefulWidget {
-  const PlaybackModeButton({required this.runtime, super.key});
+  const PlaybackModeButton({
+    required this.runtime,
+    this.menuItem = false,
+    super.key,
+  });
   final AppRuntime runtime;
+  final bool menuItem;
 
   @override
   State<PlaybackModeButton> createState() {
@@ -116,9 +123,13 @@ class _PlaybackModeButtonState extends State<PlaybackModeButton> {
                         );
                         _select(value);
                       },
-                leadingIcon: Icon(playbackModeIcon(value), size: 20),
+                leadingIcon: AppIcon(playbackModeIcon(value), size: 20),
                 trailingIcon: value == mode
-                    ? Icon(Icons.check_rounded, size: 18, color: colors.primary)
+                    ? AppIcon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: colors.primary,
+                      )
                     : null,
                 child: Text(playbackModeLabel(value)),
               ),
@@ -127,23 +138,34 @@ class _PlaybackModeButtonState extends State<PlaybackModeButton> {
             AppLog.instance.trace(
               "lib/pages/playback_mode_control.dart::_PlaybackModeButtonState.build.closure#1.closure#2",
             );
+            final onPressed = _saving
+                ? null
+                : () {
+                    AppLog.instance.trace(
+                      "lib/pages/playback_mode_control.dart::_PlaybackModeButtonState.build.closure#1.closure#2.closure#1",
+                    );
+                    controller.isOpen ? controller.close() : controller.open();
+                  };
+            final icon = AppIcon(
+              playbackModeIcon(mode),
+              color: mode == 'off' ? null : colors.primary,
+            );
+            if (widget.menuItem) {
+              return PlaybackActionButton(
+                key: const ValueKey('playbackModeMenu'),
+                menuItem: true,
+                menuValue: _saving ? '保存中' : playbackModeLabel(mode),
+                label: '播放模式',
+                tooltip: playbackModeLabel(mode),
+                icon: icon,
+                onPressed: onPressed,
+              );
+            }
             return IconButton(
               key: const ValueKey('playbackModeMenu'),
               tooltip: playbackModeLabel(mode),
-              icon: Icon(
-                playbackModeIcon(mode),
-                color: mode == 'off' ? null : colors.primary,
-              ),
-              onPressed: _saving
-                  ? null
-                  : () {
-                      AppLog.instance.trace(
-                        "lib/pages/playback_mode_control.dart::_PlaybackModeButtonState.build.closure#1.closure#2.closure#1",
-                      );
-                      controller.isOpen
-                          ? controller.close()
-                          : controller.open();
-                    },
+              icon: icon,
+              onPressed: onPressed,
             );
           },
         );

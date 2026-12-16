@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_anchor.dart' show AnchorProfile;
 import '../api/xmly_discovery.dart';
 import '../api/xmly_experience.dart';
@@ -124,7 +125,7 @@ Widget _notice(String text, {VoidCallback? onRetry}) {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const AppIcon(Icons.refresh_rounded),
               label: const Text('重试'),
             ),
           ],
@@ -361,7 +362,7 @@ class _DiscoveryCategoriesViewState extends State<DiscoveryCategoriesView> {
                       );
                       _load(page: channels?.page ?? 1);
                     },
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const AppIcon(Icons.refresh_rounded),
             ),
           ),
           SliverToBoxAdapter(
@@ -374,7 +375,7 @@ class _DiscoveryCategoriesViewState extends State<DiscoveryCategoriesView> {
                   );
                   _open(null);
                 },
-                icon: const Icon(Icons.auto_awesome_outlined),
+                icon: const AppIcon(Icons.auto_awesome_outlined),
                 label: Text('${_group!.title}精选'),
                 style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
               ),
@@ -884,7 +885,7 @@ class _CategoryAlbumsPageState extends State<CategoryAlbumsPage> {
                 if (_info != null && _info!.dimensions.isNotEmpty)
                   OutlinedButton.icon(
                     onPressed: _filters,
-                    icon: const Icon(Icons.tune_rounded),
+                    icon: const AppIcon(Icons.tune_rounded),
                     label: Text(
                       _metadata.isEmpty ? '筛选' : '筛选 · ${_metadata.length}',
                     ),
@@ -1374,7 +1375,7 @@ class _RankBrowserState extends State<_RankBrowser> {
                     );
                     _load();
                   },
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const AppIcon(Icons.refresh_rounded),
           ),
         ),
         _loading(_busy || widget.tabsBusy),
@@ -1644,7 +1645,7 @@ class _RankAnchorRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.chevron_right_rounded),
+                const AppIcon(Icons.chevron_right_rounded),
               ],
             ),
           ),

@@ -648,10 +648,6 @@ class XmlyComments {
         reason = 'list_type';
         throw _invalid;
       }
-      if (raw.length > 20) {
-        reason = 'list_too_long';
-        throw _invalid;
-      }
       final comments = <TrackComment>[];
       final ids = <String>{};
       for (final value in raw) {

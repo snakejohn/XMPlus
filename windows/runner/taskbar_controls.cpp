@@ -38,16 +38,35 @@ COLORREF Foreground() noexcept {
 }
 
 bool Inside(Glyph glyph, double x, double y) noexcept {
+  x *= 24.0;
+  y *= 24.0;
+  if (glyph == Glyph::previous) x = 24.0 - x;
+  const auto segment = [x, y](double ax, double ay, double bx, double by) {
+    const auto dx = bx - ax;
+    const auto dy = by - ay;
+    const auto t = std::clamp(((x - ax) * dx + (y - ay) * dy) /
+                                (dx * dx + dy * dy), 0.0, 1.0);
+    const auto distance_x = x - ax - t * dx;
+    const auto distance_y = y - ay - t * dy;
+    return distance_x * distance_x + distance_y * distance_y <= 1.0;
+  };
   if (glyph == Glyph::pause) {
-    return y >= .2 && y <= .8 &&
-           ((x >= .28 && x <= .43) || (x >= .57 && x <= .72));
+    const auto bar = [x, y](double cx) {
+      const auto qx = std::abs(x - cx) - 1.5;
+      const auto qy = std::abs(y - 12.0) - 8.0;
+      const auto distance = std::hypot(std::max(qx, 0.0), std::max(qy, 0.0)) +
+                            std::min(std::max(qx, qy), 0.0) - 1.0;
+      return std::abs(distance) <= 1.0;
+    };
+    return bar(7.5) || bar(16.5);
   }
-  if (glyph == Glyph::previous) x = 1.0 - x;
-  if (glyph != Glyph::play) {
-    if (x >= .73 && x <= .82 && y >= .2 && y <= .8) return true;
-    return x >= .2 && x <= .67 && std::abs(y - .5) <= (.67 - x) * .66;
-  }
-  return x >= .3 && x <= .78 && std::abs(y - .5) <= (.78 - x) * .67;
+  const bool skip = glyph != Glyph::play;
+  const auto left = skip ? 4.0 : 6.0;
+  const auto tip = skip ? 17.0 : 20.0;
+  return segment(left, 5.0, tip, 12.0) ||
+         segment(tip, 12.0, left, 19.0) ||
+         segment(left, 19.0, left, 5.0) ||
+         (skip && segment(21.0, 4.0, 21.0, 20.0));
 }
 
 // Render small antialiased, premultiplied-alpha icons without depending on an

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import "../../services/app_log.dart";
+import 'app_icon.dart';
 
 /// Keeps short player tasks over the current page on both phones and desktops.
 Future<T?> showLocalPanel<T>({
@@ -55,7 +56,7 @@ Future<T?> showLocalPanel<T>({
                       );
                       Navigator.of(context).maybePop();
                     },
-                    icon: Icon(
+                    icon: AppIcon(
                       MediaQuery.sizeOf(context).width >= 700
                           ? Icons.close_rounded
                           : Icons.keyboard_arrow_down_rounded,

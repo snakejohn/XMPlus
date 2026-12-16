@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 import '../api/xmly_client.dart';
 import '../models/xmly_models.dart';
 import 'app_log.dart';
+import 'cover_http.dart';
 import 'http_log_attempt.dart';
 import 'network_retry.dart';
 
@@ -55,6 +56,13 @@ class AlbumCache extends ChangeNotifier {
       "lib/services/album_cache.dart::AlbumCache.operator[]",
     );
     return _albums[xmlyIdentifier(albumId)];
+  }
+
+  Iterable<CachedAlbum> get albums {
+    AppLog.instance.trace(
+      'lib/services/album_cache.dart::AlbumCache.albums.get',
+    );
+    return _albums.values;
   }
 
   Future<void> _track(Future<void> future) {
@@ -423,6 +431,7 @@ class AlbumCache extends ChangeNotifier {
 
       try {
         final bytes = await _fetchCover(uri);
+        if (bytes == null) return;
         await _disk.synchronized(() async {
           AppLog.instance.trace(
             "lib/services/album_cache.dart::AlbumCache._rememberCover.closure#1.closure#1",
@@ -714,7 +723,7 @@ class AlbumCache extends ChangeNotifier {
     }
   }
 
-  Future<Uint8List> _fetchCover(Uri initial) {
+  Future<Uint8List?> _fetchCover(Uri initial) {
     AppLog.instance.trace(
       "lib/services/album_cache.dart::AlbumCache._fetchCover",
     );
@@ -733,16 +742,6 @@ class AlbumCache extends ChangeNotifier {
             "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#1",
           );
           return 'DIRECT';
-        };
-        client.connectionFactory = (uri, proxyHost, proxyPort) async {
-          AppLog.instance.trace(
-            "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#2",
-          );
-
-          final addresses = await _safeCoverUri(uri);
-          return uri.scheme == 'https'
-              ? SecureSocket.startConnect(addresses.first, uri.port)
-              : Socket.startConnect(addresses.first, uri.port);
         };
         // Redirects share a 30-second budget; each retry gets a fresh budget.
         final deadline = DateTime.now().add(const Duration(seconds: 30));
@@ -785,13 +784,12 @@ class AlbumCache extends ChangeNotifier {
                   ..responseBytes = bytes.toBytes
                   ..responseIsBinary = true
                   ..started();
-            await wait(_safeCoverUri(uri));
-            response = null;
-            final request = await wait(client.getUrl(uri));
+            final request = await wait(openCoverRequest(client, uri));
+            if (request == null) return null;
             request.followRedirects = false;
             request.headers.forEach((name, values) {
               AppLog.instance.trace(
-                "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#3",
+                "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#2",
               );
 
               diagnostic!.requestHeaders[name] = List<String>.of(values);
@@ -803,7 +801,7 @@ class AlbumCache extends ChangeNotifier {
               ..completeness = '响应体接收中；失败时保留全部已接收字节';
             current.headers.forEach((name, values) {
               AppLog.instance.trace(
-                "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#4",
+                "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#3",
               );
 
               diagnostic!.responseHeaders[name] = List<String>.of(values);
@@ -819,7 +817,7 @@ class AlbumCache extends ChangeNotifier {
             if (redirect && location != null && redirects < 5) {
               await current.listen((_) {
                 AppLog.instance.trace(
-                  "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#5",
+                  "lib/services/album_cache.dart::AlbumCache._fetchCover.closure#1.closure#4",
                 );
               }).cancel();
               diagnostic
@@ -893,50 +891,6 @@ class AlbumCache extends ChangeNotifier {
         await waitToRetry(delay, closed: _closed.future);
       }
     });
-  }
-
-  // Same public-address and DNS-pinning policy as MediaProcessor cover fetches.
-  static Future<List<InternetAddress>> _safeCoverUri(Uri uri) async {
-    AppLog.instance.trace(
-      "lib/services/album_cache.dart::AlbumCache._safeCoverUri",
-    );
-
-    if (!const {'http', 'https'}.contains(uri.scheme) ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        (uri.hasPort && uri.port != 80 && uri.port != 443) ||
-        uri.toString().length > 16384)
-      throw const FormatException('Invalid cover URL');
-    final addresses = await InternetAddress.lookup(uri.host)
-        .timeout(const Duration(seconds: 10));
-    if (addresses.isEmpty ||
-        addresses.any((address) {
-          AppLog.instance.trace(
-            "lib/services/album_cache.dart::AlbumCache._safeCoverUri.closure#1",
-          );
-
-          final bytes = address.rawAddress;
-          if (address.type == InternetAddressType.IPv4) {
-            return bytes[0] == 0 ||
-                bytes[0] == 10 ||
-                bytes[0] == 127 ||
-                bytes[0] >= 224 ||
-                (bytes[0] == 169 && bytes[1] == 254) ||
-                (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-                (bytes[0] == 192 &&
-                    (bytes[1] == 168 ||
-                        (bytes[1] == 0 && (bytes[2] == 0 || bytes[2] == 2)))) ||
-                (bytes[0] == 198 &&
-                    (bytes[1] == 18 ||
-                        bytes[1] == 19 ||
-                        (bytes[1] == 51 && bytes[2] == 100))) ||
-                (bytes[0] == 203 && bytes[1] == 0 && bytes[2] == 113) ||
-                (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127);
-          }
-          return (bytes[0] & 0xe0) != 0x20;
-        }))
-      throw const FormatException('Non-public cover URL');
-    return addresses;
   }
 
   Future<void> close() {

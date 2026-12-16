@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../api/xmly_client.dart';
 import '../common/widgets/app_header.dart';
 import '../common/widgets/app_scrollbar.dart';
@@ -1037,7 +1038,7 @@ class _AlbumBulkDownloadPageState extends State<AlbumBulkDownloadPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.folder_outlined, size: 14),
+        const AppIcon(Icons.folder_outlined, size: 14),
         const SizedBox(width: 3),
         Flexible(
           child: Text('已缓存 $value', style: const TextStyle(fontSize: 12)),
@@ -1062,7 +1063,7 @@ class _AlbumBulkDownloadPageState extends State<AlbumBulkDownloadPage> {
         tooltip: label,
         onPressed: onPressed,
         color: _red,
-        icon: Icon(
+        icon: AppIcon(
           selected
               ? Icons.check_circle
               : partial
@@ -1210,7 +1211,7 @@ class _AlbumBulkDownloadPageState extends State<AlbumBulkDownloadPage> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
+                        AppIcon(
                           expanded ? Icons.expand_more : Icons.chevron_right,
                           size: 22,
                         ),
@@ -1501,7 +1502,7 @@ class _AlbumBulkDownloadPageState extends State<AlbumBulkDownloadPage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(child: Text(_total == 0 ? '选集' : '选集（$first–$end）')),
-          Icon(_pickerOpen ? Icons.arrow_drop_up : Icons.arrow_drop_down),
+          AppIcon(_pickerOpen ? Icons.arrow_drop_up : Icons.arrow_drop_down),
         ],
       ),
     );
@@ -1619,7 +1620,7 @@ class _AlbumBulkDownloadPageState extends State<AlbumBulkDownloadPage> {
                     ),
                     TextButton.icon(
                       onPressed: _openDownloads,
-                      icon: const Icon(Icons.download_outlined),
+                      icon: const AppIcon(Icons.download_outlined),
                       label: const Text('我的下载'),
                     ),
                     _errorBanner(),

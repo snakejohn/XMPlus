@@ -16,6 +16,7 @@
 
 # Local development and private application data
 .omp/
+.planning/
 .idea/
 .vscode/
 /.sentry-native/

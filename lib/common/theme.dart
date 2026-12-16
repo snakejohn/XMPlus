@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show PredictiveBackEvent;
 
 import '../services/app_log.dart';
 import '../storage/app_storage.dart';
+import 'widgets/app_icon.dart';
 
 class AppAppearance extends ChangeNotifier {
   static const defaultSeedColor = 0xFF245C56;
@@ -238,6 +239,12 @@ ThemeData getThemeData({
     hoverColor: colorScheme.onSurface.withValues(alpha: .04),
     focusColor: colorScheme.primary.withValues(alpha: .1),
     highlightColor: colorScheme.onSurface.withValues(alpha: .06),
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: _backButtonIcon,
+      closeButtonIconBuilder: _closeButtonIcon,
+      drawerButtonIconBuilder: _drawerButtonIcon,
+      endDrawerButtonIconBuilder: _drawerButtonIcon,
+    ),
     textTheme: const TextTheme(
       bodyLarge: TextStyle(fontSize: 15),
       bodyMedium: TextStyle(fontSize: 14),
@@ -456,6 +463,21 @@ ThemeData getThemeData({
       style: buttonStyle.copyWith(elevation: const WidgetStatePropertyAll(0)),
     ),
   );
+}
+
+Widget _backButtonIcon(BuildContext context) {
+  AppLog.instance.trace('lib/common/theme.dart::_backButtonIcon');
+  return const AppIcon(Icons.arrow_back);
+}
+
+Widget _closeButtonIcon(BuildContext context) {
+  AppLog.instance.trace('lib/common/theme.dart::_closeButtonIcon');
+  return const AppIcon(Icons.close);
+}
+
+Widget _drawerButtonIcon(BuildContext context) {
+  AppLog.instance.trace('lib/common/theme.dart::_drawerButtonIcon');
+  return const AppIcon(Icons.menu);
 }
 
 class _FadePageTransitionsBuilder extends PageTransitionsBuilder {

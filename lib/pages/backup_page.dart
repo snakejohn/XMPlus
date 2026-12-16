@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../common/widgets/confirmation_dialog.dart';
 import '../models/xmly_models.dart';
@@ -383,13 +384,13 @@ class _BackupPageState extends State<BackupPage> {
                       child: Text('未加密，包含登录凭据。请勿分享此备份。'),
                     ),
                   ListTile(
-                    leading: const Icon(Icons.save_alt),
+                    leading: const AppIcon(Icons.save_alt),
                     title: const AdaptiveText('导出备份'),
                     enabled: !_busy,
                     onTap: _busy ? null : _export,
                   ),
                   ListTile(
-                    leading: const Icon(Icons.settings_backup_restore),
+                    leading: const AppIcon(Icons.settings_backup_restore),
                     title: const AdaptiveText('恢复备份'),
                     subtitle: const Text('先查看恢复内容，再确认'),
                     enabled: !_busy,

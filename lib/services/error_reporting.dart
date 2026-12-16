@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -18,6 +19,18 @@ enum ErrorReportingStatus { unconfigured, initializing, active, failed }
 abstract final class ErrorReporting {
   static final _status = ValueNotifier(ErrorReportingStatus.unconfigured);
   static ValueListenable<ErrorReportingStatus> get status => _status;
+}
+
+// Mark the parent, not the button: Sentry starts a transaction for keyed buttons.
+class LocalOnlyInteraction extends StatelessWidget {
+  const LocalOnlyInteraction({required this.child, super.key});
+
+  static const _marker = ValueKey('xmplus.localOnly');
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: _marker, child: child);
 }
 
 const _productionDsn = String.fromEnvironment('SENTRY_DSN');
@@ -402,7 +415,15 @@ SentryAttribute _attribute(Object? value) => switch (value) {
 
 Breadcrumb? _beforeBreadcrumb(Breadcrumb? breadcrumb, Hint hint) {
   try {
-    if (breadcrumb == null) return null;
+    if (breadcrumb == null || AppLog.instance.isLocalOnly) return null;
+    final path = breadcrumb.data?['path'];
+    if (path is List &&
+        path.any(
+          (node) =>
+              node is Map && node['name'] == LocalOnlyInteraction._marker.value,
+        )) {
+      return null;
+    }
     final json = _clean(breadcrumb.toJson());
     return Breadcrumb.fromJson(
       _bounded({
@@ -462,6 +483,7 @@ bool _isExpectedError(Object? error, Object? diagnostics) {
 
 SentryEvent? _beforeSend(SentryEvent event, Hint hint) {
   try {
+    if (AppLog.instance.isLocalOnly) return null;
     final global = Zone.current[_globalErrorKey] as _GlobalError?;
     if (global?.suppressCapture ?? false) return null;
     final details = hint.get(TypeCheckHint.syntheticException);
@@ -545,6 +567,7 @@ String _cleanEventText(String text) =>
 
 SentryTransaction? _beforeSendTransaction(SentryTransaction event, Hint hint) {
   try {
+    if (AppLog.instance.isLocalOnly) return null;
     return _CleanTransaction(event, _eventJson(event));
   } catch (error, stackTrace) {
     _localWarning(
@@ -558,6 +581,7 @@ SentryTransaction? _beforeSendTransaction(SentryTransaction event, Hint hint) {
 
 SentryLog? _beforeSendLog(SentryLog log, Hint hint) {
   try {
+    if (AppLog.instance.isLocalOnly) return null;
     final clean = _clean(log.toJson());
     final budget = _JsonBudget(_diagnosticBytes - 128);
     final payload = <String, dynamic>{};

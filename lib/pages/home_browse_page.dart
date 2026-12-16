@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../api/xmly_browse.dart';
 import '../api/xmly_client.dart';
@@ -17,12 +18,14 @@ class HomeBrowsePage extends StatefulWidget {
   const HomeBrowsePage({
     required this.runtime,
     required this.onOpenAlbum,
+    required this.onSearch,
     this.categoryId = 0,
     super.key,
   });
 
   final AppRuntime runtime;
   final ValueChanged<Album> onOpenAlbum;
+  final VoidCallback onSearch;
   final int categoryId;
 
   @override
@@ -243,6 +246,12 @@ class _HomeBrowsePageState extends State<HomeBrowsePage> {
         title: const Text('全部专辑'),
         actions: [
           IconButton(
+            key: const ValueKey('browseSearch'),
+            tooltip: '搜索专辑、声音、主播',
+            onPressed: widget.onSearch,
+            icon: const AppIcon(Icons.search_rounded),
+          ),
+          IconButton(
             tooltip: '刷新',
             onPressed: () {
               AppLog.instance.trace(
@@ -250,7 +259,7 @@ class _HomeBrowsePageState extends State<HomeBrowsePage> {
               );
               _load(reset: true);
             },
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const AppIcon(Icons.refresh_rounded),
           ),
         ],
       ),

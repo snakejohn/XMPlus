@@ -13,6 +13,7 @@ import 'download_paths.dart';
 import 'file_paths.dart';
 import 'android_platform.dart';
 import 'app_log.dart';
+import 'cover_http.dart';
 
 import 'http_log_attempt.dart';
 import 'network_retry.dart';
@@ -1174,16 +1175,6 @@ class MediaProcessor {
         );
         return 'DIRECT';
       };
-      client.connectionFactory = (uri, proxyHost, proxyPort) async {
-        AppLog.instance.trace(
-          "lib/services/media_processor.dart::MediaProcessor._cover.closure#2",
-        );
-
-        final addresses = await _safeCoverUri(uri);
-        return uri.scheme == 'https'
-            ? SecureSocket.startConnect(addresses.first, uri.port)
-            : Socket.startConnect(addresses.first, uri.port);
-      };
       // Retry-After is outside this per-attempt redirect/body deadline.
       final deadline = DateTime.now().add(const Duration(seconds: 30));
       Future<T> wait<T>(Future<T> future) async {
@@ -1248,19 +1239,19 @@ class MediaProcessor {
                 )
                 ..responseBytes = (() {
                   AppLog.instance.trace(
-                    "lib/services/media_processor.dart::MediaProcessor._cover.closure#3",
+                    "lib/services/media_processor.dart::MediaProcessor._cover.closure#2",
                   );
                   return bytes;
                 })
                 ..responseIsBinary = true
                 ..started();
-          await wait(_safeCoverUri(uri));
-          response = null;
-          final request = await wait(client.getUrl(uri));
+          final request = await wait(openCoverRequest(client, uri));
+          if (request == null)
+            throw const FormatException('Non-public cover URL');
           request.followRedirects = false;
           request.headers.forEach((name, values) {
             AppLog.instance.trace(
-              "lib/services/media_processor.dart::MediaProcessor._cover.closure#4",
+              "lib/services/media_processor.dart::MediaProcessor._cover.closure#3",
             );
 
             diagnostic!.requestHeaders[name] = List<String>.of(values);
@@ -1272,7 +1263,7 @@ class MediaProcessor {
             ..completeness = '响应体接收中；失败时保留全部已接收字节';
           current.headers.forEach((name, values) {
             AppLog.instance.trace(
-              "lib/services/media_processor.dart::MediaProcessor._cover.closure#5",
+              "lib/services/media_processor.dart::MediaProcessor._cover.closure#4",
             );
 
             diagnostic!.responseHeaders[name] = List<String>.of(values);
@@ -1288,7 +1279,7 @@ class MediaProcessor {
           if (redirect && location != null && redirects < 5) {
             await current.listen((_) {
               AppLog.instance.trace(
-                "lib/services/media_processor.dart::MediaProcessor._cover.closure#6",
+                "lib/services/media_processor.dart::MediaProcessor._cover.closure#5",
               );
             }).cancel();
             diagnostic
@@ -1333,7 +1324,7 @@ class MediaProcessor {
                 entry,
               ) {
                 AppLog.instance.trace(
-                  "lib/services/media_processor.dart::MediaProcessor._cover.closure#7",
+                  "lib/services/media_processor.dart::MediaProcessor._cover.closure#6",
                 );
                 return bytes[entry.key] == entry.value;
               });
@@ -1379,50 +1370,6 @@ class MediaProcessor {
       }
       await waitToRetry(delay, checkpoint: checkpoint);
     }
-  }
-
-  static Future<List<InternetAddress>> _safeCoverUri(Uri uri) async {
-    AppLog.instance.trace(
-      "lib/services/media_processor.dart::MediaProcessor._safeCoverUri",
-    );
-
-    if (!const {'http', 'https'}.contains(uri.scheme) ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        (uri.hasPort && uri.port != 80 && uri.port != 443) ||
-        uri.toString().length > 16384)
-      throw const FormatException('Invalid cover URL');
-    final addresses = await InternetAddress.lookup(uri.host)
-        .timeout(const Duration(seconds: 10));
-    if (addresses.isEmpty ||
-        addresses.any((address) {
-          AppLog.instance.trace(
-            "lib/services/media_processor.dart::MediaProcessor._safeCoverUri.closure#1",
-          );
-
-          final bytes = address.rawAddress;
-          if (address.type == InternetAddressType.IPv4) {
-            return bytes[0] == 0 ||
-                bytes[0] == 10 ||
-                bytes[0] == 127 ||
-                bytes[0] >= 224 ||
-                (bytes[0] == 169 && bytes[1] == 254) ||
-                (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-                (bytes[0] == 192 &&
-                    (bytes[1] == 168 ||
-                        (bytes[1] == 0 && (bytes[2] == 0 || bytes[2] == 2)))) ||
-                (bytes[0] == 198 &&
-                    (bytes[1] == 18 ||
-                        bytes[1] == 19 ||
-                        (bytes[1] == 51 && bytes[2] == 100))) ||
-                (bytes[0] == 203 && bytes[1] == 0 && bytes[2] == 113) ||
-                (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127);
-          }
-          return (bytes[0] & 0xe0) !=
-              0x20; // Only global IPv6 unicast, never mapped IPv4.
-        }))
-      throw const FormatException('Non-public cover URL');
-    return addresses;
   }
 
   Future<String> _run(

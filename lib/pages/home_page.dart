@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../api/xmly_experience.dart';
 import '../api/xmly_client.dart';
@@ -10,14 +11,17 @@ import '../common/widgets/app_header.dart';
 import '../common/widgets/app_tab_button.dart';
 import '../common/widgets/content_cross_fade.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../models/download_task.dart';
 import '../models/xmly_models.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
+import '../services/playback_policy.dart';
 import 'catalogue_page.dart';
 import 'discovery_browse_page.dart';
 import 'home_album_section.dart';
 import 'home_browse_page.dart';
 import 'home_ranking_section.dart';
+import 'player_panel.dart' show playbackTime;
 
 void _recordHomeError(
   String operation,
@@ -421,6 +425,7 @@ class _HomePageState extends State<HomePage> {
             runtime: widget.runtime,
             categoryId: categoryId ?? current?.categoryId ?? 0,
             onOpenAlbum: _openAlbum,
+            onSearch: _search,
           );
         },
       ),
@@ -469,6 +474,7 @@ class _HomePageState extends State<HomePage> {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
           child: _discoveryHeader(),
         ),
+        _HomeContinueListening(runtime: widget.runtime),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: AppTabStrip(
@@ -745,7 +751,7 @@ class _HomePageState extends State<HomePage> {
                     vertical: 14,
                   ),
                 ),
-                icon: const Icon(Icons.search, size: 20),
+                icon: const AppIcon(Icons.search, size: 20),
                 label: const AdaptiveText('搜索专辑、声音、主播'),
               ),
             ),
@@ -759,13 +765,13 @@ class _HomePageState extends State<HomePage> {
                 );
                 return _openBrowse();
               },
-              icon: const Icon(Icons.grid_view_rounded),
+              icon: const AppIcon(Icons.grid_view_rounded),
             ),
             if (_section == 0)
               IconButton(
                 tooltip: '刷新推荐',
                 onPressed: _busy ? null : _loadChannels,
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const AppIcon(Icons.refresh_rounded),
               ),
           ],
         );
@@ -788,6 +794,326 @@ class _HomePageState extends State<HomePage> {
         );
       },
     );
+  }
+}
+
+typedef _HomeResumeRecord = ({
+  Track track,
+  String identity,
+  double position,
+  int updatedAt,
+});
+
+class _HomeContinueListening extends StatefulWidget {
+  const _HomeContinueListening({required this.runtime});
+
+  final AppRuntime runtime;
+
+  @override
+  State<_HomeContinueListening> createState() {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListening.createState',
+    );
+    return _HomeContinueListeningState();
+  }
+}
+
+class _HomeContinueListeningState extends State<_HomeContinueListening> {
+  Object? _library, _settings, _downloads;
+  String? _accounts;
+  int _generation = -1;
+  _HomeResumeRecord? _record;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState.initState',
+    );
+    super.initState();
+    widget.runtime.albumCache.addListener(_cacheChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeContinueListening oldWidget) {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState.didUpdateWidget',
+    );
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.runtime != widget.runtime) {
+      oldWidget.runtime.albumCache.removeListener(_cacheChanged);
+      widget.runtime.albumCache.addListener(_cacheChanged);
+      _library = null;
+    }
+  }
+
+  void _cacheChanged() {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState._cacheChanged',
+    );
+    setState(() {
+      AppLog.instance.trace(
+        'lib/pages/home_page.dart::_HomeContinueListeningState._cacheChanged.closure#1',
+      );
+      _library = null;
+    });
+  }
+
+  _HomeResumeRecord? _latestRecord() {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState._latestRecord',
+    );
+    final runtime = widget.runtime;
+    final state = runtime.storage.state;
+    final identities = {'anonymous', ...runtime.accounts.accountIds};
+    final accounts = identities.join('|');
+    if (identical(_library, state['library']) &&
+        identical(_settings, state['settings']) &&
+        identical(_downloads, state['downloads']) &&
+        _accounts == accounts &&
+        _generation == runtime.player.generation) {
+      return _record;
+    }
+    _library = state['library'];
+    _settings = state['settings'];
+    _downloads = state['downloads'];
+    _accounts = accounts;
+    _generation = runtime.player.generation;
+    _record = null;
+    final settings = state['settings'] as Map;
+    if (PlaybackSettings.resolve(settings['playback'] as Map? ?? const {})
+        .disableLocalResume) {
+      return null;
+    }
+    Map<String, Track>? known;
+    Track? restoreTrack(String id, Object? metadata) {
+      AppLog.instance.trace(
+        'lib/pages/home_page.dart::_HomeContinueListeningState._latestRecord.restoreTrack',
+      );
+      if (metadata is Map) {
+        try {
+          final track = Track.fromJson(Map<String, dynamic>.from(metadata));
+          if (track.id == id) return track;
+        } on FormatException {
+          // Older or imported entries can still use catalogue metadata.
+        } on ArgumentError {
+          // An invalid optional track does not invalidate its saved position.
+        }
+      }
+      known ??= {
+        for (final album in runtime.albumCache.albums)
+          for (final track in album.tracks) track.id: track,
+        for (final task in runtime.downloads.tasks) task.track.id: task.track,
+        for (final track in runtime.player.queue) track.id: track,
+      };
+      return known![id];
+    }
+
+    final library = state['library'] as Map;
+    for (final identity in identities) {
+      final owner = library[identity];
+      final progress = owner is Map ? owner['playbackProgress'] : null;
+      if (progress is! Map) continue;
+      for (final entry in progress.entries) {
+        final saved = entry.value;
+        if (entry.key is! String ||
+            saved is! Map ||
+            saved['completed'] == true) {
+          continue;
+        }
+        final position = saved['position'], updatedAt = saved['updatedAt'];
+        if (position is! num ||
+            !position.isFinite ||
+            position <= 0 ||
+            position > 2147483647 ||
+            updatedAt is! int ||
+            updatedAt < 0 ||
+            (_record != null && updatedAt <= _record!.updatedAt)) {
+          continue;
+        }
+        final track = restoreTrack(entry.key as String, saved['track']);
+        if (track == null || track.duration <= 0) continue;
+        final playback = PlaybackSettings.resolve(
+          settings['playback'] as Map? ?? const {},
+          (settings['albumOverrides'] as Map?)?[track.albumId] as Map? ??
+              const {},
+        );
+        final skip = playback.skipIntroSeconds + playback.skipOutroSeconds;
+        final end =
+            track.duration -
+            (skip < track.duration ? playback.skipOutroSeconds : 0);
+        if (position >= end) continue;
+        _record = (
+          track: track,
+          identity: identity,
+          position: position.toDouble(),
+          updatedAt: updatedAt,
+        );
+      }
+    }
+    return _record;
+  }
+
+  Future<void> _continue(_HomeResumeRecord record) async {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState._continue',
+    );
+    final runtime = widget.runtime;
+    if (_busy ||
+        runtime.restoringBackup ||
+        runtime.restoreNeedsReload ||
+        runtime.closing ||
+        (record.identity != 'anonymous' &&
+            !runtime.accounts.accountIds.contains(record.identity)))
+      return;
+    setState(() {
+      AppLog.instance.trace(
+        'lib/pages/home_page.dart::_HomeContinueListeningState._continue.closure#1',
+      );
+      _busy = true;
+    });
+    try {
+      final historyProgress = (
+        position: record.position,
+        updatedAt: record.updatedAt,
+        fromCloud: false,
+      );
+      final downloaded = runtime.downloads.tasks.any((task) {
+        AppLog.instance.trace(
+          'lib/pages/home_page.dart::_HomeContinueListeningState._continue.closure#2',
+        );
+        return task.track.id == record.track.id &&
+            task.state == DownloadState.completed;
+      });
+      if (downloaded || record.track.albumId.isEmpty) {
+        await runtime.player.playTrack(
+          record.track,
+          accountIdentity: record.identity,
+          historyProgress: historyProgress,
+        );
+      } else {
+        await runtime.player.playAlbum(
+          record.track.albumId,
+          record.track.id,
+          track: record.track,
+          accountIdentity: record.identity,
+          historyProgress: historyProgress,
+        );
+      }
+    } catch (error, stack) {
+      _recordHomeError('Continue playback failed', error, stack);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_safeError(error))));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          AppLog.instance.trace(
+            'lib/pages/home_page.dart::_HomeContinueListeningState._continue.closure#3',
+          );
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState.build',
+    );
+    return ListenableBuilder(
+      listenable: widget.runtime,
+      builder: (context, _) {
+        AppLog.instance.trace(
+          'lib/pages/home_page.dart::_HomeContinueListeningState.build.closure#1',
+        );
+        final runtime = widget.runtime;
+        if (runtime.restoringBackup || runtime.restoreNeedsReload) {
+          return const SizedBox.shrink();
+        }
+        final record = _latestRecord();
+        final player = runtime.player;
+        if (record == null || player.current?.id == record.track.id) {
+          return const SizedBox.shrink();
+        }
+        return Card(
+          key: const ValueKey('homeContinueListening'),
+          margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          elevation: 0,
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                CoverImage(
+                  uri: record.track.coverUrl,
+                  localPath: record.track.albumId.isEmpty
+                      ? null
+                      : runtime.albumCache[record.track.albumId]?.coverPath,
+                  size: 48,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '继续收听',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                      Text(
+                        record.track.title.isEmpty
+                            ? record.track.id
+                            : record.track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        '${playbackTime(record.position)} / ${playbackTime(record.track.duration)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 4),
+                      LinearProgressIndicator(
+                        value: record.position / record.track.duration,
+                        minHeight: 2,
+                        semanticsLabel: '已听进度',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: _busy || player.loading || runtime.closing
+                      ? null
+                      : () {
+                          AppLog.instance.trace(
+                            'lib/pages/home_page.dart::_HomeContinueListeningState.build.closure#1.closure#1',
+                          );
+                          _continue(record);
+                        },
+                  child: Text(_busy ? '准备中' : '继续'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    AppLog.instance.trace(
+      'lib/pages/home_page.dart::_HomeContinueListeningState.dispose',
+    );
+    widget.runtime.albumCache.removeListener(_cacheChanged);
+    super.dispose();
   }
 }
 

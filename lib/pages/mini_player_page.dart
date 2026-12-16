@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_header.dart';
 import '../services/app_runtime.dart';
 import 'player_panel.dart';
@@ -41,12 +42,12 @@ class MiniPlayerPage extends StatelessWidget {
             IconButton(
               tooltip: '恢复主窗口',
               onPressed: onRestore,
-              icon: const Icon(Icons.open_in_full),
+              icon: const AppIcon(Icons.open_in_full),
             ),
             IconButton(
               tooltip: '彻底退出',
               onPressed: onExit,
-              icon: const Icon(Icons.power_settings_new),
+              icon: const AppIcon(Icons.power_settings_new),
             ),
           ],
         ),

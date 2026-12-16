@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import "../../services/app_log.dart";
+import 'app_brand_mark.dart';
+import 'app_icon.dart';
 
 bool get usesWindowHeader {
   AppLog.instance.trace(
@@ -116,12 +118,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                       child: Row(
                         children: [
                           if (showBrand) ...[
-                            Image.asset(
-                              'assets/branding/xmplus.png',
-                              width: 26,
-                              height: 26,
-                              excludeFromSemantics: true,
-                            ),
+                            const AppBrandMark(size: 26),
                             const SizedBox(width: 12),
                           ],
                           Expanded(
@@ -307,7 +304,7 @@ class _WindowButton extends StatelessWidget {
       child: IconButton(
         tooltip: label,
         onPressed: onPressed,
-        icon: Icon(icon, size: 17),
+        icon: AppIcon(icon, size: 17),
         style: ButtonStyle(
           shape: const WidgetStatePropertyAll(LinearBorder()),
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),

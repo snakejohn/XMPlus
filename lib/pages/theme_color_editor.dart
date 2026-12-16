@@ -1,3 +1,4 @@
+import '../common/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -502,7 +503,7 @@ class _ColorPreview extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Icon(
+                      child: AppIcon(
                         Icons.play_arrow_rounded,
                         color: scheme.onPrimary,
                       ),

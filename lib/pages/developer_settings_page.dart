@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../common/widgets/app_icon.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
@@ -459,7 +460,7 @@ class _DeveloperSettingsPageState extends State<DeveloperSettingsPage> {
                                       );
                                       _export(clipboard: false);
                                     },
-                              icon: const Icon(Icons.save_alt),
+                              icon: const AppIcon(Icons.save_alt),
                               label: const Text('导出到文件'),
                             ),
                             OutlinedButton.icon(
@@ -471,12 +472,12 @@ class _DeveloperSettingsPageState extends State<DeveloperSettingsPage> {
                                       );
                                       _export(clipboard: true);
                                     },
-                              icon: const Icon(Icons.copy_outlined),
+                              icon: const AppIcon(Icons.copy_outlined),
                               label: const Text('复制到剪贴板'),
                             ),
                             TextButton.icon(
                               onPressed: _busy ? null : _refresh,
-                              icon: const Icon(Icons.refresh),
+                              icon: const AppIcon(Icons.refresh),
                               label: const Text('刷新'),
                             ),
                           ],
@@ -525,7 +526,7 @@ class _DeveloperSettingsPageState extends State<DeveloperSettingsPage> {
                     );
                     return Card(
                       child: ListTile(
-                        leading: const Icon(Icons.bug_report_outlined),
+                        leading: const AppIcon(Icons.bug_report_outlined),
                         title: const Text('错误报告'),
                         subtitle: const Text('自动反馈运行问题。'),
                         trailing: Text(switch (status) {
